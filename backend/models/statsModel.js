@@ -68,6 +68,70 @@ const StatsModel = {
     return rows[0];
   },
 
+  // Totals for the Report page; keep dashboard invoiceTotals unchanged.
+  async reportInvoiceTotals(from, to) {
+    const [rows] = await db.query(
+      `SELECT COUNT(*) AS InvoiceCount,
+              COALESCE(SUM(RoomTotal + TimeSurchargeTotal), 0) AS RoomRevenue,
+              COALESCE(SUM(ServiceTotal), 0) AS ServiceRevenue,
+              COALESCE(SUM(DiscountAmount), 0) AS DiscountTotal,
+              COALESCE(SUM(CASE WHEN DiscountAmount > 0 THEN 1 ELSE 0 END), 0) AS DiscountAppliedCount,
+              COALESCE(SUM(TotalAmount), 0) AS TotalRevenue
+       FROM Invoices
+       WHERE PaymentStatus = 'Paid' AND PaidAt >= ? AND PaidAt < ?`,
+      [from, to]
+    );
+    return rows[0];
+  },
+
+  // Daily invoice values used to construct Report-period weekly buckets.
+  async reportPaidRevenueByDay(from, to) {
+    const [rows] = await db.query(
+      `SELECT DATE(PaidAt) AS PaidDate,
+              COALESCE(SUM(RoomTotal + TimeSurchargeTotal), 0) AS RoomRevenue,
+              COALESCE(SUM(ServiceTotal), 0) AS ServiceRevenue
+       FROM Invoices
+       WHERE PaymentStatus = 'Paid' AND PaidAt >= ? AND PaidAt < ?
+       GROUP BY DATE(PaidAt)
+       ORDER BY DATE(PaidAt)`,
+      [from, to]
+    );
+    return rows;
+  },
+
+  // Service usage for bookings whose invoices were paid in the selected period.
+  async reportServiceBreakdown(from, to) {
+    const [rows] = await db.query(
+      `SELECT s.ServiceID, s.ServiceName, s.Unit,
+              COALESCE(SUM(su.SubTotal), 0) AS Revenue,
+              COALESCE(SUM(su.Quantity), 0) AS UsageCount,
+              COUNT(su.UsageID) AS UsageRecords
+       FROM Services s
+       LEFT JOIN ServiceUsages su ON su.ServiceID = s.ServiceID
+       LEFT JOIN BookingDetails bd ON bd.DetailID = su.DetailID
+       LEFT JOIN Invoices i ON i.BookingID = bd.BookingID
+         AND i.PaymentStatus = 'Paid'
+         AND i.PaidAt >= ? AND i.PaidAt < ?
+       WHERE i.InvoiceID IS NOT NULL
+       GROUP BY s.ServiceID, s.ServiceName, s.Unit
+       ORDER BY Revenue DESC, s.ServiceID`,
+      [from, to]
+    );
+    return rows;
+  },
+
+  // Booking cancellations are attributed to the booking creation date.
+  async reportCancellationStats(from, to) {
+    const [rows] = await db.query(
+      `SELECT COUNT(*) AS TotalBookings,
+              COALESCE(SUM(CASE WHEN Status = 'Cancelled' THEN 1 ELSE 0 END), 0) AS CancelledBookings
+       FROM Bookings
+       WHERE BookingDate >= ? AND BookingDate < ?`,
+      [from, to]
+    );
+    return rows[0];
+  },
+
   // Từng hóa đơn đã thanh toán
   async paidInvoices(from, to) {
     const [rows] = await db.query(

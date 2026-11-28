@@ -48,45 +48,206 @@ const offsetDay = (dateStr, offset) => {
 
 const num = (value) => pricing.round2(Number(value) || 0);
 
+const parseDate = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!match) return null;
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return null;
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return `${yearText}-${monthText}-${dayText}`;
+};
+
+const resolvePeriod = (query, today) => {
+  const hasFrom = query.from !== undefined;
+  const hasTo = query.to !== undefined;
+  const hasQuarter = query.quarter !== undefined;
+
+  if (hasFrom || hasTo) {
+    if (!hasFrom || !hasTo || hasQuarter || query.month !== undefined) {
+      return { error: 'Cần chọn đủ from/to và không kết hợp với tháng/quý' };
+    }
+    const from = parseDate(query.from);
+    const endDate = parseDate(query.to);
+    if (!from || !endDate) return { error: 'Ngày phải hợp lệ theo định dạng YYYY-MM-DD' };
+    if (from > endDate) return { error: 'Từ ngày không được sau đến ngày' };
+    return {
+      type: 'range',
+      from,
+      endDate,
+      to: nextDay(endDate),
+    };
+  }
+
+  if (hasQuarter) {
+    if (query.month !== undefined || !/^[1-4]$/.test(String(query.quarter))) {
+      return { error: 'Quý không hợp lệ (1 đến 4)' };
+    }
+    const year = readYear(query.year, null);
+    if (year === null) return { error: 'Năm không hợp lệ' };
+    const quarter = Number(query.quarter);
+    const month = (quarter - 1) * 3 + 1;
+    const from = `${year}-${pad(month)}-01`;
+    const lastMonth = month + 2;
+    const lastDay = new Date(year, lastMonth, 0).getDate();
+    const endDate = `${year}-${pad(lastMonth)}-${pad(lastDay)}`;
+    return {
+      type: 'quarter',
+      year,
+      quarter,
+      from,
+      endDate,
+      to: nextDay(endDate),
+    };
+  }
+
+  const month = readMonth(query.month, Number(today.slice(5, 7)));
+  const year = readYear(query.year, Number(today.slice(0, 4)));
+  if (month === null) return { error: 'Tháng không hợp lệ (1 đến 12)' };
+  if (year === null) return { error: 'Năm không hợp lệ' };
+  const range = monthRange(year, month);
+  const lastDay = new Date(year, month, 0).getDate();
+  return {
+    type: 'month',
+    month,
+    year,
+    from: range.from,
+    endDate: `${year}-${pad(month)}-${pad(lastDay)}`,
+    to: range.to,
+  };
+};
+
+const buildWeeklyBreakdown = (dailyRows, from, to) => {
+  const dailyRevenue = new Map(
+    dailyRows.map((row) => [
+      rules.dateOnly(row.PaidDate),
+      {
+        roomRevenue: Number(row.RoomRevenue) || 0,
+        serviceRevenue: Number(row.ServiceRevenue) || 0,
+      },
+    ])
+  );
+  const weeks = [];
+  let start = from;
+  let week = 1;
+
+  while (start < to) {
+    const next = offsetDay(start, 7) < to ? offsetDay(start, 7) : to;
+    const end = offsetDay(next, -1);
+    const startLabel =
+      start.slice(5, 7) === end.slice(5, 7)
+        ? start.slice(8, 10)
+        : `${start.slice(8, 10)}/${start.slice(5, 7)}`;
+    const endLabel =
+      start.slice(5, 7) === end.slice(5, 7)
+        ? end.slice(8, 10)
+        : `${end.slice(8, 10)}/${end.slice(5, 7)}`;
+    let roomRevenue = 0;
+    let serviceRevenue = 0;
+    for (let date = start; date < next; date = offsetDay(date, 1)) {
+      const daily = dailyRevenue.get(date);
+      if (daily) {
+        roomRevenue += daily.roomRevenue;
+        serviceRevenue += daily.serviceRevenue;
+      }
+    }
+    weeks.push({
+      week,
+      label: `Tuần ${week} (${startLabel}–${endLabel})`,
+      startDate: start,
+      endDate: end,
+      roomRevenue: num(roomRevenue),
+      serviceRevenue: num(serviceRevenue),
+    });
+    start = next;
+    week += 1;
+  }
+  return weeks;
+};
+
 // GET /api/v1/reports/monthly?month=10&year=2026
 exports.monthlyReport = async (req, res) => {
   try {
     const today = rules.todayString();
-    const month = readMonth(req.query.month, Number(today.slice(5, 7)));
-    const year = readYear(req.query.year, Number(today.slice(0, 4)));
-    if (month === null) return fail(res, 400, 'Tháng không hợp lệ (1 đến 12)');
-    if (year === null) return fail(res, 400, 'Năm không hợp lệ');
+    const period = resolvePeriod(req.query, today);
+    if (period.error) return fail(res, 400, period.error);
 
-    const { from, to } = monthRange(year, month);
-    const [byType, totals] = await Promise.all([
-      StatsModel.revenueByRoomType(from, to),
-      StatsModel.invoiceTotals(from, to),
+    const [byType, totals, dailyRows, services, cancellations] = await Promise.all([
+      StatsModel.revenueByRoomType(period.from, period.to),
+      StatsModel.reportInvoiceTotals(period.from, period.to),
+      StatsModel.reportPaidRevenueByDay(period.from, period.to),
+      StatsModel.reportServiceBreakdown(period.from, period.to),
+      StatsModel.reportCancellationStats(period.from, period.to),
     ]);
 
     const roomRevenue = pricing.round2(byType.reduce((sum, row) => sum + Number(row.Revenue), 0));
-    const items = byType.map((row, index) => {
+    const roomTypeBreakdown = byType.map((row, index) => {
       const revenue = num(row.Revenue);
       return {
         no: index + 1,
         roomTypeId: row.RoomTypeID,
         typeName: row.TypeName,
+        basePrice: num(row.BasePrice),
         revenue,
         roomNights: Number(row.RoomNights),
-        ratePercent: roomRevenue > 0 ? pricing.round2((revenue / roomRevenue) * 100) : 0,
+        sharePercent: roomRevenue > 0 ? pricing.round2((revenue / roomRevenue) * 100) : 0,
       };
     });
+    const discountAppliedCount = Number(totals.DiscountAppliedCount) || 0;
+    const totalBookings = Number(cancellations.TotalBookings) || 0;
+    const cancelledBookings = Number(cancellations.CancelledBookings) || 0;
 
     return res.json({
       success: true,
       data: {
-        month,
-        year,
-        items,
+        period: {
+          type: period.type,
+          startDate: period.from,
+          endDate: period.endDate,
+          ...(period.month ? { month: period.month } : {}),
+          ...(period.year ? { year: period.year } : {}),
+          ...(period.quarter ? { quarter: period.quarter } : {}),
+        },
+        ...(period.month ? { month: period.month } : {}),
+        ...(period.year ? { year: period.year } : {}),
+        ...(period.quarter ? { quarter: period.quarter } : {}),
+        items: roomTypeBreakdown.map((item) => ({
+          ...item,
+          ratePercent: item.sharePercent,
+        })),
+        roomTypeBreakdown,
+        weeklyBreakdown: buildWeeklyBreakdown(dailyRows, period.from, period.to),
+        serviceBreakdown: services.map((row) => ({
+          serviceId: row.ServiceID,
+          serviceName: row.ServiceName,
+          unit: row.Unit,
+          revenue: num(row.Revenue),
+          usageCount: Number(row.UsageCount) || 0,
+          usageRecords: Number(row.UsageRecords) || 0,
+        })),
+        cancellationStats: {
+          totalBookings,
+          cancelledBookings,
+          cancellationRate:
+            totalBookings > 0
+              ? pricing.round2((cancelledBookings / totalBookings) * 100)
+              : 0,
+        },
         roomRevenue,
         serviceRevenue: num(totals.ServiceRevenue),
         discountTotal: num(totals.DiscountTotal),
         totalRevenue: num(totals.TotalRevenue),
         invoiceCount: Number(totals.InvoiceCount),
+        discountAppliedCount,
       },
     });
   } catch (err) {
