@@ -281,29 +281,29 @@ function BookingInfoPage() {
 
           <div className="mt-6 grid items-start gap-7 lg:grid-cols-12">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
-              <section className="rounded-2xl border border-[#DCECF8] bg-white p-[25px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-[17px]">
-                  <div className="flex items-center gap-[10px]">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#E8F5FF] text-[#075A9C]"><FiUser aria-hidden="true" className="h-4 w-4" /></span>
+              <section className="rounded-2xl border border-[#DCECF8] bg-white p-6.25hadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4.25">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiUser aria-hidden="true" className="h-4 w-4" /></span>
                     <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Thông tin người liên hệ đặt phòng</h2>
                   </div>
                   <span className="text-[12px] leading-normal text-[#D9534F]">* Bắt buộc</span>
                 </header>
-                <div className="mt-5 flex items-center gap-[10px] rounded-[8px] border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[12px] leading-normal text-[#075A9C]">
-                  <FiInfo aria-hidden="true" className="h-[15px] w-[15px] shrink-0" />
+                <div className="mt-5 flex items-center gap-2.5 rounded-lg border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[12px] leading-normal text-[#075A9C]">
+                  <FiInfo aria-hidden="true" className="h-3.75 w-3.75 shrink-0" />
                   Mã phiếu đặt phòng và thông tin xác nhận sẽ được gửi qua số điện thoại và email dưới đây.
                 </div>
-                <div className="mt-5 grid gap-x-[20px] gap-y-[20px] sm:grid-cols-2">
+                <div className="mt-5 grid gap-x-5 gap-y-5rid-cols-2">
                   {[
                     { key: 'name', label: 'Họ và tên người đại diện', icon: FiUser, type: 'text' },
                     { key: 'phone', label: 'Số điện thoại liên hệ', icon: FiPhone, type: 'tel' },
                     { key: 'email', label: 'Email nhận phiếu xác nhận', icon: FiMail, type: 'email' },
                     { key: 'note', label: 'Ghi chú yêu cầu (Tùy chọn)', icon: FiEdit3, type: 'text', placeholder: 'Căn phòng tầng cao, yên tĩnh.' },
                   ].map(({ key, label, icon: Icon, type, placeholder }) => (
-                    <label key={key} className="flex flex-col gap-[6px] text-[14px] leading-normal font-bold text-[#075A9C]">
+                    <label key={key} className="flex flex-col gap-1.5 text-[14px] leading-normal font-bold text-[#075A9C]">
                       {label}
-                      <span className="relative flex h-[40px] items-center rounded-[8px] border border-[#DCECF8] pl-[15px] pr-[41px] focus-within:border-[#0D8BEA]">
-                        <Icon aria-hidden="true" className="absolute right-[10px] h-3.5 w-3.5 text-[#526575]" />
+                      <span className="relative flex h-10 items-center rounded-lg border border-[#DCECF8] pl-3.75 pr-10.25 focus-within:border-[#0D8BEA]">
+                        <Icon aria-hidden="true" className="absolute right-2.5 h-3.5 w-3.5 text-[#526575]" />
                         <input
                           type={type}
                           value={contact[key]}
@@ -317,9 +317,9 @@ function BookingInfoPage() {
                 </div>
               </section>
 
-              <section className="rounded-[16px] border border-[#DCECF8] bg-white p-[25px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                <header className="flex items-center gap-[10px] border-b border-[#DCECF8] pb-[17px]">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#E8F5FF] text-[#075A9C]"><FiHome aria-hidden="true" className="h-4 w-4" /></span>
+              <section className="rounded-2xl border border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                <header className="flex items-center gap-2.5 border-b border-[#DCECF8] pb-4.25">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiHome aria-hidden="true" className="h-4 w-4" /></span>
                   <div>
                     <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Cấu hình khách lưu trú theo từng phòng</h2>
                     <p className="text-[14px] leading-normal text-[#526575]">Chi tiết số khách &amp; Quốc tịch từng phòng</p>
@@ -327,10 +327,10 @@ function BookingInfoPage() {
                 </header>
                 <div className="mt-5 space-y-4">
                   {rooms.map((room, index) => (
-                    <article key={room.number} className="rounded-[12px] border border-[#DCECF8] bg-[#F7FBFF] p-[21px]">
+                    <article key={room.number} className="rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-5.25">
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCECF8] pb-3">
                         <div className="flex items-center gap-2">
-                          <span className="rounded-[4px] bg-[#0D8BEA] px-[10px] py-[4px] text-[14px] leading-normal font-bold text-white">{room.number}</span>
+                          <span className="rounded-sm bg-[#0D8BEA] px-2.5 py-1 text-[14px] leading-normal font-bold text-white">{room.number}</span>
                           <div>
                             <p className="text-[14px] leading-normal font-bold text-[#075A9C]">{room.typeName}</p>
                             <p className="text-[12px] leading-normal text-[#526575]">{formatPrice(room.price)} / đêm</p>
@@ -341,15 +341,15 @@ function BookingInfoPage() {
                           <p className="text-[12px] leading-normal text-[#526575]">{nights} đêm{room.hasForeigner ? ' (Đã nhân ×1.5)' : ''}</p>
                         </div>
                       </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[#DCECF8] bg-white p-[13px]">
-                        <div className="flex items-center gap-[12px] text-[14px] leading-normal text-[#526575]">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#DCECF8] bg-white p-3.25">
+                        <div className="flex items-center gap-3-[14px] leading-normal text-[#526575]">
                           <span>Số lượng khách:</span>
-                          <button type="button" aria-label={`Giảm khách phòng ${room.number}`} disabled={room.guests <= 1} onClick={() => updateRoom(index, { guests: Math.max(1, room.guests - 1) })} className="flex h-[28px] w-[27px] items-center justify-center rounded-[4px] border border-[#DCECF8] bg-white text-[16px] leading-[24px] text-[#526575] disabled:opacity-40"><FiMinus aria-hidden="true" className="h-3 w-3" /></button>
-                          <strong className="min-w-[60px] text-center text-[14px] leading-normal text-[#526575]">{room.guests} khách</strong>
-                          <button type="button" aria-label={`Tăng khách phòng ${room.number}`} disabled={room.guests >= 3} onClick={() => updateRoom(index, { guests: Math.min(3, room.guests + 1) })} className="flex h-[28px] w-[27px] items-center justify-center rounded-[4px] border border-[#DCECF8] bg-white text-[16px] leading-[24px] text-[#526575] disabled:opacity-40"><FiPlus aria-hidden="true" className="h-3 w-3" /></button>
+                          <button type="button" aria-label={`Giảm khách phòng ${room.number}`} disabled={room.guests <= 1} onClick={() => updateRoom(index, { guests: Math.max(1, room.guests - 1) })} className="flex h-7 w-6.75tems-center justify-center rounded-smrder border-[#DCECF8] bg-white text-[16px] leading-6 text-[#526575] disabled:opacity-40"><FiMinus aria-hidden="true" className="h-3 w-3" /></button>
+                          <strong className="min-w-15 text-center text-[14px] leading-normal text-[#526575]">{room.guests} khách</strong>
+                          <button type="button" aria-label={`Tăng khách phòng ${room.number}`} disabled={room.guests >= 3} onClick={() => updateRoom(index, { guests: Math.min(3, room.guests + 1) })} className="flex h-7 w-6.75 items-center justify-center rounded-sm border border-[#DCECF8] bg-white text-[16px] leading-6 text-[#526575] disabled:opacity-40"><FiPlus aria-hidden="true" className="h-3 w-3" /></button>
                           <span>(Tối đa 3 khách)</span>
                         </div>
-                        <label className="flex cursor-pointer items-center gap-[8px] text-[14px] leading-normal text-[#526575]">
+                        <label className="flex cursor-pointer items-center gap-2 text-[14px] leading-normal text-[#526575]">
                           <input type="checkbox" checked={room.hasForeigner} onChange={(event) => updateRoom(index, { hasForeigner: event.target.checked })} className="h-4 w-4 accent-[#0D8BEA]" />
                           Phòng có khách nước ngoài (×1.5 đơn giá)
                         </label>
@@ -357,34 +357,34 @@ function BookingInfoPage() {
                     </article>
                   ))}
                 </div>
-                <div className="mt-5 flex items-start gap-[10px] rounded-[12px] border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[12px] leading-normal text-[#075A9C]">
+                <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[12px] leading-normal text-[#075A9C]">
                   <FiInfo aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                   Thông tin CCCD / Hộ chiếu chi tiết của từng thành viên lưu trú sẽ được lễ tân đối chiếu và ghi nhận trực tiếp tại quầy khi làm thủ tục nhận phòng.
                 </div>
               </section>
 
-              <section className="rounded-[16px] border border-[#DCECF8] bg-white p-[25px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                <header className="flex items-center gap-[10px] border-b border-[#DCECF8] pb-[17px]">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#E8F5FF] text-[#075A9C]"><FiTag aria-hidden="true" className="h-4 w-4" /></span>
+              <section className="rounded-2xlrder border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                <header className="flex items-center gap-2.5rder-b border-[#DCECF8] pb-4.25">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiTag aria-hidden="true" className="h-4 w-4" /></span>
                   <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Mã khuyến mãi &amp; Ưu đãi</h2>
                 </header>
-                <div className="mt-5 flex gap-[12px]">
-                  <div className="relative h-[44px] flex-1">
+                <div className="mt-5 flex gap-3">
+                  <div className="relative h-11x-1">
                     <input
                       value={promoInput}
                       readOnly={promoLocked}
                       onChange={(event) => setPromoInput(event.target.value)}
-                      className="h-full w-full rounded-[8px] border border-[#DCECF8] bg-[#F7FBFF] px-[17px] pr-28 text-[14px] leading-normal font-bold text-[#526575] outline-none focus:border-[#0D8BEA]"
+                      className="h-full w-full rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4.25 pr-28 text-[14px] leading-normal font-bold text-[#526575] outline-none focus:border-[#0D8BEA]"
                     />
                     {promoApplied && promoLocked && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] leading-normal text-[#0D8BEA]"><FiCheck aria-hidden="true" className="mr-1 inline h-3 w-3" />Đã áp dụng</span>}
                   </div>
-                  <button type="button" onClick={() => promoLocked ? (setPromoLocked(false), setPromoApplied(false), setPromoInput('')) : applyPromo()} className="h-[44px] rounded-[8px] border border-[#DCECF8] px-[21px] text-[14px] leading-[20px] font-semibold text-[#526575] hover:bg-[#F7FBFF]">
+                  <button type="button" onClick={() => promoLocked ? (setPromoLocked(false), setPromoApplied(false), setPromoInput('')) : applyPromo()} className="h-11 rounded-lg border border-[#DCECF8] px-5.25 text-[14px] leading-5 font-semibold text-[#526575] hover:bg-[#F7FBFF]">
                     {promoLocked ? 'Đổi mã' : 'Áp dụng'}
                   </button>
                 </div>
                 {promoApplied && (
-                  <div className="mt-5 flex items-center gap-[8px] rounded-[8px] border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[14px] leading-normal text-[#1760A3]">
-                    <FiCheck aria-hidden="true" className="h-[15px] w-[15px] text-[#0D8BEA]" />
+                  <div className="mt-5 flex items-center gap-2 rounded-lg border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[14px] leading-normal text-[#1760A3]">
+                    <FiCheck aria-hidden="true" className="h-3.75 w-3.75 text-[#0D8BEA]" />
                     <span>Đã áp dụng mã <strong className="text-[#005EA2]">SUMMER2026</strong>: Giảm 10% tiền phòng (Tối đa 100.000 đ) — Tiết kiệm <strong className="text-[#075A9C]">{formatPrice(discount)}</strong></span>
                   </div>
                 )}
@@ -392,15 +392,15 @@ function BookingInfoPage() {
             </div>
 
             <aside className="lg:sticky lg:top-24 lg:col-span-4">
-              <section className="rounded-[16px] border border-[#DCECF8] bg-white p-[21px] shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
-                <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-[17px]">
+              <section className="rounded-2xl border border-[#DCECF8] bg-white p-5.25 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
+                <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4.25">
                   <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Tóm tắt chi phí đặt phòng</h2>
-                  <span className="rounded-full border border-[#DCECF8] bg-white px-[10px] py-[4px] text-[11px] leading-[14px] font-bold tracking-[0.44px] text-[#0D8BEA]">{rooms.length} phòng</span>
+                  <span className="rounded-full border border-[#DCECF8] bg-white px-2.5 py-1 text-[11px] leading-3.5 font-bold tracking-[0.44px] text-[#0D8BEA]">{rooms.length} phòng</span>
                 </header>
-                <div className="mt-4 flex flex-col gap-[8px] rounded-[8px] border border-[#DCECF8] bg-[#F7FBFF] p-[13px] text-[14px] leading-normal text-[#526575]">
+                <div className="mt-4 flex flex-col gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] p-3.25 text-[14px] leading-normal text-[#526575]">
                   <p className="flex justify-between"><span>Nhận phòng:</span><strong className="font-normal text-[#1E293B]">{booking.checkIn} (14:00)</strong></p>
                   <p className="flex justify-between"><span>Trả phòng:</span><strong className="font-normal text-[#1E293B]">{booking.checkOut} (12:00)</strong></p>
-                  <p className="mt-1 flex justify-between border-t border-[#DCECF8] pt-[9px]"><span>Thời gian lưu trú:</span><strong className="font-normal text-[#075A9C]">{nights} đêm - {totalGuests} khách</strong></p>
+                  <p className="mt-1 flex justify-between border-t border-[#DCECF8] pt-2.25"><span>Thời gian lưu trú:</span><strong className="font-normal text-[#075A9C]">{nights} đêm - {totalGuests} khách</strong></p>
                 </div>
                 <div className="mt-4 space-y-3">
                   {rooms.map((room, index) => (
@@ -415,28 +415,28 @@ function BookingInfoPage() {
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 space-y-2 border-t border-[#DCECF8] pt-[11px] text-[14px] leading-normal">
+                <div className="mt-4 space-y-2 border-t border-[#DCECF8] pt-2.75 text-[14px] leading-normal">
                   <div className="flex justify-between text-[#1E293B]"><span>Tạm tính tiền phòng:</span><strong className="text-[#526575]">{formatPrice(subtotal)}</strong></div>
                   {promoApplied && <div className="flex justify-between text-[#0D8BEA]"><span>🏷 Mã SUMMER2026 (-10%):</span><strong className="font-semibold">- {formatPrice(discount)}</strong></div>}
-                  <div className="flex items-center justify-between border-t border-[#DCECF8] pt-[11px]">
+                  <div className="flex items-center justify-between border-t border-[#DCECF8] pt-2.75">
                     <span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ SAU GIẢM:</span>
                     <strong className="text-[18px] text-[#075A9C]">{formatPrice(total)}</strong>
                   </div>
                 </div>
-                <div className="mt-4 rounded-[12px] border border-[#DCECF8] bg-[#F7FBFF] p-[17px]">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-[16px]">
+                <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-4.25">
+                  <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4">
                     <span className="text-[14px] leading-normal font-bold text-[#075A9C]">TIỀN CỌC TỐI THIỂU (30%):</span>
                     <strong className="text-[24px] leading-normal text-[#075A9C]">{formatPrice(deposit)}</strong>
                   </div>
-                  <div className="mt-[8px] flex justify-between gap-3 pt-[8px] text-[14px] leading-normal text-[#1E293B]">
+                  <div className="mt-2 flex justify-between gap-3 pt-2 text-[14px] leading-normal text-[#1E293B]">
                     <span>Còn lại thanh toán tại quầy:</span>
                     <strong className="text-[16px] leading-normal text-[#0D8BEA]">{formatPrice(remaining)}</strong>
                   </div>
                 </div>
-                <button type="button" onClick={continueCheckout} className="mt-4 flex h-[48px] w-full items-center justify-center gap-[8px] rounded-[12px] bg-[#0D8BEA] px-[16px] py-[14px] text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
+                <button type="button" onClick={continueCheckout} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0D8BEA] px-4 py-3.5 text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
                   Tiếp tục xác nhận &amp; Đặt cọc <FiArrowRight aria-hidden="true" className="h-4 w-4" />
                 </button>
-                <button type="button" onClick={() => navigate('/rooms')} className="mt-[10px] flex h-[40px] w-full items-center justify-center gap-[6px] rounded-[12px] border border-[#DCECF8] bg-[#F7FBFF] px-[17px] py-[11px] text-[14px] leading-normal font-bold text-[#526575]">
+                <button type="button" onClick={() => navigate('/rooms')} className="mt-2.5 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-4.25 py-2.75 text-[14px] leading-normal font-bold text-[#526575]">
                   <FiArrowLeft aria-hidden="true" className="h-4 w-4" />Quay lại chọn phòng
                 </button>
               </section>
@@ -446,7 +446,7 @@ function BookingInfoPage() {
       </main>
 
       <footer className="border-t border-[#DCECF8] bg-white px-8 py-8">
-        <div className="mx-auto max-w-[1376px]">
+        <div className="mx-auto max-w-344">
           <div className="grid grid-cols-1 gap-8 border-b border-[#DCECF8] pb-6 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col items-start gap-4">
               <Link to="/" className="flex items-center gap-2 text-[#075A9C]"><FaHotel aria-hidden="true" className="h-5 w-5" /><span className="text-xl font-bold">Grand Hotel</span></Link>

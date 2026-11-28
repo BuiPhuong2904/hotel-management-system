@@ -40,6 +40,12 @@ const nextDay = (dateStr) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
+const offsetDay = (dateStr, offset) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d + offset);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 const num = (value) => pricing.round2(Number(value) || 0);
 
 // GET /api/v1/reports/monthly?month=10&year=2026
@@ -98,16 +104,35 @@ exports.overview = async (req, res) => {
     const thisMonth = monthRange(year, month);
     const lastMonth = monthRange(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
 
-    const [statusRows, guests, arrivals, departures, pending, thisTotals, lastTotals] =
-      await Promise.all([
-        StatsModel.roomStatusCounts(),
-        StatsModel.guestsInHouse(),
-        StatsModel.expectedArrivals(today, tomorrow),
-        StatsModel.expectedDepartures(today, tomorrow),
-        StatsModel.pendingBookings(),
-        StatsModel.invoiceTotals(thisMonth.from, thisMonth.to),
-        StatsModel.invoiceTotals(lastMonth.from, lastMonth.to),
-      ]);
+    const dayStart = `${today} 00:00:00`;
+    const dayEnd = `${tomorrow} 00:00:00`;
+    const [
+      statusRows,
+      guests,
+      arrivals,
+      departures,
+      pending,
+      thisTotals,
+      lastTotals,
+      totalPaidRevenue,
+      roomMap,
+      checkInToday,
+      checkOutToday,
+      newBookingsToday,
+    ] = await Promise.all([
+      StatsModel.roomStatusCounts(),
+      StatsModel.guestsInHouse(),
+      StatsModel.expectedArrivals(dayStart, dayEnd),
+      StatsModel.expectedDepartures(dayStart, dayEnd),
+      StatsModel.pendingBookings(),
+      StatsModel.invoiceTotals(thisMonth.from, thisMonth.to),
+      StatsModel.invoiceTotals(lastMonth.from, lastMonth.to),
+      StatsModel.totalPaidRevenue(),
+      StatsModel.listRooms(),
+      StatsModel.checkInStats(dayStart, dayEnd),
+      StatsModel.checkOutStats(dayStart, dayEnd),
+      StatsModel.bookingsCreated(dayStart, dayEnd),
+    ]);
 
     const rooms = { Available: 0, Occupied: 0, Cleaning: 0, Maintenance: 0 };
     statusRows.forEach((row) => {
@@ -127,15 +152,105 @@ exports.overview = async (req, res) => {
       data: {
         today,
         rooms: { total: totalRooms, ...rooms, occupancyRate },
+        roomMap,
+        checkInToday,
+        checkOutToday,
+        newBookingsToday,
         guestsInHouse: guests,
         arrivalsToday: arrivals,
         departuresToday: departures,
         pendingBookings: pending,
         revenue: {
+          totalPaid: num(totalPaidRevenue),
           thisMonth: thisRevenue,
           lastMonth: lastRevenue,
           changePercent,
         },
+      },
+    });
+  } catch (err) {
+    return handleError(res, err);
+  }
+};
+
+// GET /api/v1/dashboard/revenue/last-7-days
+exports.revenueLastSevenDays = async (req, res) => {
+  try {
+    const today = rules.todayString();
+    let endDate = today;
+    let firstDay = offsetDay(endDate, -6);
+    let rows = await StatsModel.paidRevenueByDay(
+      `${firstDay} 00:00:00`,
+      `${nextDay(endDate)} 00:00:00`
+    );
+    const totalRevenue = rows.reduce((sum, row) => sum + Number(row.TotalRevenue || 0), 0);
+
+    if (totalRevenue === 0) {
+      const latestPaidAt = await StatsModel.latestPaidInvoiceDate();
+      if (latestPaidAt) {
+        endDate = rules.dateOnly(latestPaidAt);
+        firstDay = offsetDay(endDate, -6);
+        rows = await StatsModel.paidRevenueByDay(
+          `${firstDay} 00:00:00`,
+          `${nextDay(endDate)} 00:00:00`
+        );
+      }
+    }
+
+    const byDate = new Map(
+      rows.map((row) => [
+        rules.dateOnly(row.PaidDate),
+        {
+          roomRevenue: num(row.RoomRevenue),
+          serviceRevenue: num(row.ServiceRevenue),
+          totalRevenue: num(row.TotalRevenue),
+        },
+      ])
+    );
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = offsetDay(firstDay, index);
+      const revenue = byDate.get(date) || {
+        roomRevenue: 0,
+        serviceRevenue: 0,
+        totalRevenue: 0,
+      };
+      return {
+        date,
+        label:
+          date === today
+            ? 'Hôm nay'
+            : `${date.slice(8, 10)}/${date.slice(5, 7)}`,
+        ...revenue,
+      };
+    });
+
+    return res.json({ success: true, data: { days } });
+  } catch (err) {
+    return handleError(res, err);
+  }
+};
+
+// GET /api/v1/dashboard/room-type-revenue
+exports.roomTypeRevenue = async (req, res) => {
+  try {
+    const rows = await StatsModel.paidRevenueByRoomType();
+    const totalRevenue = rows.reduce((sum, row) => sum + Number(row.Revenue), 0);
+    return res.json({
+      success: true,
+      data: {
+        totalRevenue: num(totalRevenue),
+        roomTypes: rows.map((row) => {
+          const revenue = num(row.Revenue);
+          return {
+            roomTypeId: row.RoomTypeID,
+            typeName: row.TypeName,
+            basePrice: num(row.BasePrice),
+            revenue,
+            roomNights: Number(row.RoomNights),
+            sharePercent:
+              totalRevenue > 0 ? pricing.round2((revenue / totalRevenue) * 100) : 0,
+          };
+        }),
       },
     });
   } catch (err) {

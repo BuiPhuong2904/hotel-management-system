@@ -1,150 +1,38 @@
-const metrics = [
-  {
-    title: 'Tổng số phòng',
-    value: '48',
-    suffix: 'phòng',
-    note: 'Quy mô cơ sở',
-    color: '#075A9C',
-    progress: null,
-  },
-  {
-    title: 'Đang lưu trú',
-    value: '36',
-    suffix: 'phòng',
-    note: '75.0% lấp đầy',
-    color: '#0D8BEA',
-    progress: 75,
-  },
-  {
-    title: 'Còn trống',
-    value: '08',
-    suffix: 'phòng',
-    note: 'Sẵn sàng đón khách',
-    color: '#2E8B57',
-    progress: 16.59,
-  },
-  {
-    title: 'Đang dọn',
-    value: '03',
-    suffix: 'phòng',
-    note: 'Đang xử lý',
-    color: '#D97706',
-    progress: 6.25,
-  },
-  {
-    title: 'Bảo trì',
-    value: '01',
-    suffix: 'phòng',
-    note: 'Phòng 402',
-    color: '#D9534F',
-    progress: 3.125,
-  },
-  {
-    title: 'Nhận phòng',
-    value: '07',
-    suffix: '/ 12',
-    note: 'Còn 5 lượt tới',
-    color: '#526575',
-    progress: 58.33,
-  },
-  {
-    title: 'Trả phòng',
-    value: '05',
-    suffix: '/ 09',
-    note: 'Đã thanh toán',
-    color: '#526575',
-    progress: 55.55,
-  },
-  {
-    title: 'Doanh thu',
-    value: '28.65M',
-    suffix: '',
-    note: '+14.2% (so với tuần trước)',
-    color: '#075A9C',
-    progress: null,
-  },
-];
+import { useEffect, useState } from 'react';
+import { getDashboardData } from '../services/dashboardService';
 
-const revenueData = [
-  { day: '18/10', rooms: 26, services: 4, occupancy: 62 },
-  { day: '19/10', rooms: 29, services: 5, occupancy: 68 },
-  { day: '20/10', rooms: 33, services: 3, occupancy: 79 },
-  { day: '21/10', rooms: 37, services: 3, occupancy: 94 },
-  { day: '22/10', rooms: 34, services: 5, occupancy: 89 },
-  { day: '23/10', rooms: 18, services: 2, occupancy: 50 },
-  { day: 'Hôm nay', rooms: 27, services: 4, occupancy: 72 },
-];
-
-const roomTypes = [
-  {
-    name: 'Loại A (Standard)',
-    rate: '150.000 đ/đêm',
-    share: '42%',
-    total: '12.033.000 đ',
-    color: '#0D8BEA',
-  },
-  {
-    name: 'Loại B (Deluxe)',
-    rate: '170.000 đ/đêm',
-    share: '35%',
-    total: '10.027.000 đ',
-    color: '#FFC542',
-  },
-  {
-    name: 'Loại C (VIP Suite)',
-    rate: '200.000 đ/đêm',
-    share: '23%',
-    total: '6.590.000 đ',
-    color: '#2E8B57',
-  },
-];
-
-const roomStatuses = {
-  available: { color: '#2E8B57', label: 'Trống' },
-  occupied: { color: 'rgba(13,139,234,0.7)', label: 'Có khách' },
-  cleaning: { color: '#FFC542', label: 'Đang dọn dẹp' },
-  maintenance: { color: '#D9534F', label: 'Bảo trì' },
+const metricColors = {
+  total: '#075A9C',
+  occupied: '#0D8BEA',
+  available: '#2E8B57',
+  cleaning: '#D97706',
+  maintenance: '#D9534F',
+  bookings: '#526575',
 };
 
-const floorRooms = [
-  {
-    floor: 4,
-    rooms: [
-      ['401', 'occupied'], ['402', 'maintenance'], ['403', 'occupied'],
-      ['404', 'occupied'], ['405', 'available'], ['406', 'occupied'],
-      ['407', 'occupied'], ['408', 'occupied'], ['409', 'cleaning'],
-      ['410', 'occupied'], ['411', 'occupied'], ['412', 'available'],
-    ],
-  },
-  {
-    floor: 3,
-    rooms: [
-      ['301', 'occupied'], ['302', 'occupied'], ['303', 'occupied'],
-      ['304', 'available'], ['305', 'occupied'], ['306', 'occupied'],
-      ['307', 'occupied'], ['308', 'occupied'], ['309', 'occupied'],
-      ['310', 'available'], ['311', 'occupied'], ['312', 'occupied'],
-    ],
-  },
-  {
-    floor: 2,
-    rooms: [
-      ['201', 'occupied'], ['202', 'occupied'], ['203', 'occupied'],
-      ['204', 'cleaning'], ['205', 'occupied'], ['206', 'available'],
-      ['207', 'occupied'], ['208', 'occupied'], ['209', 'occupied'],
-      ['210', 'occupied'], ['211', 'available'], ['212', 'occupied'],
-    ],
-  },
-  {
-    floor: 1,
-    rooms: [
-      ['101', 'occupied'], ['102', 'occupied'], ['103', 'available'],
-      ['104', 'occupied'], ['105', 'occupied'], ['106', 'cleaning'],
-      ['107', 'occupied'], ['108', 'occupied'], ['109', 'occupied'],
-      ['110', 'available'], ['111', 'occupied'], ['112', 'available'],
-    ],
-  },
-];
+const roomTypePresentation = {
+  A: { name: 'Loại A (Standard)', color: '#0D8BEA' },
+  B: { name: 'Loại B (Deluxe)', color: '#FFC542' },
+  C: { name: 'Loại C (VIP Suite)', color: '#2E8B57' },
+};
 
+const roomStatuses = {
+  Available: { color: '#2E8B57', label: 'Trống' },
+  Occupied: { color: 'rgba(13,139,234,0.7)', label: 'Có khách' },
+  Cleaning: { color: '#FFC542', label: 'Đang dọn dẹp' },
+  Maintenance: { color: '#D9534F', label: 'Bảo trì' },
+};
+
+// Static UI - DB không lưu
+const staticMetricNotes = {
+  total: 'Quy mô cơ sở',
+  available: 'Sẵn sàng đón khách',
+  cleaning: 'Đang xử lý',
+  checkOut: 'Đã thanh toán',
+  revenue: '+14.2% (so với tuần trước)',
+};
+
+// Static UI - DB không lưu
 const alerts = [
   {
     title: 'Phòng 204 yêu cầu dọn phòng khẩn',
@@ -163,9 +51,204 @@ const alerts = [
   },
 ];
 
+const safeNumber = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+};
+
+const formatCount = (value) => String(Math.max(0, safeNumber(value))).padStart(2, '0');
+const formatMoney = (value) =>
+  `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(safeNumber(value))} đ`;
+const formatCompactMoney = (value) =>
+  `${new Intl.NumberFormat('vi-VN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safeNumber(value) / 1000000)}M`;
+const getRevenueAxis = (maxRevenue) => {
+  const unit = maxRevenue >= 1000000 ? 1000000 : maxRevenue >= 1000 || maxRevenue === 0 ? 1000 : 1;
+  const unitLabel = unit === 1000000 ? 'tr' : unit === 1000 ? 'k' : 'đ';
+  const scaledMax = maxRevenue > 0 ? maxRevenue / unit : 1;
+  const roughStep = scaledMax / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const niceMultiplier =
+    [1, 2, 2.5, 5, 10].find((multiplier) => multiplier * magnitude >= roughStep) || 10;
+
+  return {
+    maximum: niceMultiplier * magnitude * 4,
+    unit,
+    unitLabel,
+  };
+};
+const formatAxisTick = (value, unitLabel) => {
+  const digits = value >= 10 ? 0 : 2;
+  return `${Number(value.toFixed(digits))}${unitLabel}`;
+};
+const getProgress = (value, total) =>
+  total > 0 ? Math.min(100, Math.max(0, (safeNumber(value) / total) * 100)) : 0;
+
+const buildMetrics = (overview) => {
+  const rooms = overview?.rooms || {};
+  const checkIn = overview?.checkInToday || {};
+  const checkOut = overview?.checkOutToday || {};
+  const newBookingsToday = safeNumber(overview?.newBookingsToday);
+  const maintenanceRooms = (Array.isArray(overview?.roomMap) ? overview.roomMap : [])
+    .filter((room) => room.Status === 'Maintenance')
+    .map((room) => String(room.RoomNumber))
+    .sort((roomA, roomB) => roomA.localeCompare(roomB, 'vi', { numeric: true }));
+  const maintenanceNote = maintenanceRooms.length
+    ? `Phòng ${maintenanceRooms.join(', ')}`
+    : 'Hoạt động ổn định';
+  const remainingCheckIns = Math.max(
+    0,
+    safeNumber(checkIn.expected) - safeNumber(checkIn.completed)
+  );
+  const occupancyRate = safeNumber(rooms.occupancyRate);
+  const revenue = safeNumber(overview?.revenue?.totalPaid);
+  const metrics = [
+    {
+      title: 'Tổng số phòng',
+      value: formatCount(rooms.total),
+      suffix: 'phòng',
+      note: staticMetricNotes.total,
+      color: metricColors.total,
+      progress: null,
+    },
+    {
+      title: 'Đang lưu trú',
+      value: formatCount(rooms.Occupied),
+      suffix: 'phòng',
+      note: `${occupancyRate.toFixed(1)}% lấp đầy`,
+      color: metricColors.occupied,
+      progress: occupancyRate,
+    },
+    {
+      title: 'Còn trống',
+      value: formatCount(rooms.Available),
+      suffix: 'phòng',
+      note: staticMetricNotes.available,
+      color: metricColors.available,
+      progress: getProgress(rooms.Available, rooms.total),
+    },
+    {
+      title: 'Đang dọn',
+      value: formatCount(rooms.Cleaning),
+      suffix: 'phòng',
+      note: staticMetricNotes.cleaning,
+      color: metricColors.cleaning,
+      progress: getProgress(rooms.Cleaning, rooms.total),
+    },
+    {
+      title: 'Bảo trì',
+      value: formatCount(rooms.Maintenance),
+      suffix: 'phòng',
+      note: maintenanceNote,
+      color: metricColors.maintenance,
+      progress: getProgress(rooms.Maintenance, rooms.total),
+    },
+    {
+      title: 'Nhận phòng',
+      value: formatCount(checkIn.completed),
+      suffix: `/ ${formatCount(checkIn.expected)}`,
+      note: `Còn ${formatCount(remainingCheckIns)} lượt tới • ${formatCount(newBookingsToday)} booking mới`,
+      color: metricColors.bookings,
+      progress: getProgress(checkIn.completed, checkIn.expected),
+    },
+    {
+      title: 'Trả phòng',
+      value: formatCount(checkOut.completed),
+      suffix: `/ ${formatCount(checkOut.expected)}`,
+      note: staticMetricNotes.checkOut,
+      color: metricColors.bookings,
+      progress: getProgress(checkOut.completed, checkOut.expected),
+    },
+    {
+      title: 'Doanh thu',
+      value: formatCompactMoney(revenue),
+      suffix: '',
+      note: staticMetricNotes.revenue,
+      color: metricColors.total,
+      progress: null,
+    },
+  ];
+
+  return metrics;
+};
+
+const groupRoomsByFloor = (rooms) => {
+  const floors = new Map();
+  (Array.isArray(rooms) ? rooms : []).forEach((room) => {
+    const roomNumber = String(room.RoomNumber ?? '');
+    const firstDigit = roomNumber.match(/\d/);
+    const floor = firstDigit ? Number(firstDigit[0]) : null;
+    if (!floors.has(floor)) floors.set(floor, []);
+    floors.get(floor).push(room);
+  });
+
+  return Array.from(floors.entries())
+    .sort(([floorA], [floorB]) => {
+      if (floorA === null) return 1;
+      if (floorB === null) return -1;
+      return floorB - floorA;
+    })
+    .map(([floor, roomsOnFloor]) => ({
+      floor,
+      rooms: roomsOnFloor.sort((roomA, roomB) =>
+        String(roomA.RoomNumber).localeCompare(String(roomB.RoomNumber), 'vi', {
+          numeric: true,
+        })
+      ),
+    }));
+};
+
+const getDonutBackground = (roomTypes) => {
+  const total = roomTypes.reduce((sum, item) => sum + item.revenue, 0);
+  if (total <= 0) return 'conic-gradient(#E2E8F0 0% 100%)';
+
+  let end = 0;
+  const segments = roomTypes
+    .filter((item) => item.revenue > 0)
+    .map((item, index, list) => {
+      const start = end;
+      end =
+        index === list.length - 1
+          ? 100
+          : Math.min(100, start + (item.revenue / total) * 100);
+      return `${item.color} ${start}% ${end}%`;
+    });
+  return `conic-gradient(${segments.join(', ')})`;
+};
+
+// Static UI - DB không lưu
+const historicalOccupancy = [62, 68, 79, 94, 89, 50, 72];
+
+const getRoomTypeName = (type) =>
+  roomTypePresentation[type.roomTypeId]?.name || type.typeName || 'Loại phòng';
+
+const getRoomTypeColor = (type, index) =>
+  roomTypePresentation[type.roomTypeId]?.color ||
+  ['#0D8BEA', '#FFC542', '#2E8B57'][index % 3];
+
+const buildRoomTypeData = (items) => {
+  const rows = Array.isArray(items) ? items : [];
+  const total = rows.reduce((sum, item) => sum + safeNumber(item.revenue), 0);
+  return rows.map((item, index) => {
+    const revenue = safeNumber(item.revenue);
+    return {
+      roomTypeId: item.roomTypeId,
+      name: getRoomTypeName(item),
+      grade: item.roomTypeId ? `HẠNG ${item.roomTypeId}` : 'LOẠI PHÒNG',
+      rate: `${formatMoney(item.basePrice)}/đêm`,
+      share: total > 0 ? (revenue / total) * 100 : 0,
+      total: formatMoney(revenue),
+      revenue,
+      color: getRoomTypeColor(item, index),
+    };
+  });
+};
+
 function MetricCard({ metric }) {
   return (
-    <article className="flex min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-3.5 shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:p-[17px]">
+    <article className="flex min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-3.5 shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:p-4.25">
       <h2
         className="truncate text-xs font-bold capitalize sm:text-sm"
         style={{ color: metric.color }}
@@ -212,15 +295,27 @@ function MetricCard({ metric }) {
   );
 }
 
-function RevenueChart() {
+function RevenueChart({ data }) {
   const chart = { left: 44, right: 585, top: 18, bottom: 202 };
   const chartHeight = chart.bottom - chart.top;
   const barWidth = 12;
-  const groupGap = (chart.right - chart.left) / revenueData.length;
-  const linePoints = revenueData
+  const chartData = Array.isArray(data) ? data : [];
+  const groupGap = (chart.right - chart.left) / Math.max(chartData.length, 1);
+  const maximumRevenue = chartData.reduce(
+    (maximum, item) =>
+      Math.max(
+        maximum,
+        safeNumber(item.roomRevenue) + safeNumber(item.serviceRevenue)
+      ),
+    0
+  );
+  const axis = getRevenueAxis(maximumRevenue);
+  const gridValues = Array.from({ length: 5 }, (_, index) => (axis.maximum * index) / 4);
+  const linePoints = chartData
     .map((item, index) => {
       const x = chart.left + groupGap * index + groupGap / 2;
-      const y = chart.bottom - (item.occupancy / 100) * chartHeight;
+      const occupancy = Math.min(100, Math.max(0, safeNumber(item.occupancy)));
+      const y = chart.bottom - (occupancy / 100) * chartHeight;
       return `${x},${y}`;
     })
     .join(' ');
@@ -233,8 +328,8 @@ function RevenueChart() {
       viewBox="0 0 600 230"
       preserveAspectRatio="xMidYMid meet"
     >
-      {[0, 10, 20, 30, 40].map((value) => {
-        const y = chart.bottom - (value / 40) * chartHeight;
+      {gridValues.map((value) => {
+        const y = chart.bottom - (value / axis.maximum) * chartHeight;
         return (
           <g key={value}>
             <text
@@ -244,7 +339,7 @@ function RevenueChart() {
               fontSize="10"
               textAnchor="end"
             >
-              {value === 0 ? '0' : `${value}tr`}
+              {value === 0 ? '0' : formatAxisTick(value, axis.unitLabel)}
             </text>
             <line
               x1={chart.left}
@@ -257,12 +352,17 @@ function RevenueChart() {
           </g>
         );
       })}
-      {revenueData.map((item, index) => {
+      {chartData.map((item, index) => {
         const center = chart.left + groupGap * index + groupGap / 2;
-        const roomHeight = (item.rooms / 40) * chartHeight;
-        const serviceHeight = (item.services / 40) * chartHeight;
+        const roomRevenue = safeNumber(item.roomRevenue) / axis.unit;
+        const serviceRevenue = safeNumber(item.serviceRevenue) / axis.unit;
+        const roomHeight = (roomRevenue / axis.maximum) * chartHeight;
+        const serviceHeight = (serviceRevenue / axis.maximum) * chartHeight;
         return (
-          <g key={item.day}>
+          <g key={item.date || item.label}>
+            <title>
+              {`${item.label}: phòng ${formatMoney(item.roomRevenue)}, dịch vụ ${formatMoney(item.serviceRevenue)}`}
+            </title>
             <rect
               x={center - barWidth / 2}
               y={chart.bottom - roomHeight}
@@ -282,12 +382,12 @@ function RevenueChart() {
             <text
               x={center}
               y="220"
-              fill={index === revenueData.length - 1 ? '#0D8BEA' : '#64748B'}
+              fill={index === chartData.length - 1 ? '#0D8BEA' : '#64748B'}
               fontSize="10"
-              fontWeight={index === revenueData.length - 1 ? '700' : '400'}
+              fontWeight={index === chartData.length - 1 ? '700' : '400'}
               textAnchor="middle"
             >
-              {item.day}
+              {item.label}
             </text>
           </g>
         );
@@ -298,12 +398,13 @@ function RevenueChart() {
         stroke="#075A9C"
         strokeWidth="2"
       />
-      {revenueData.map((item, index) => {
+      {chartData.map((item, index) => {
         const cx = chart.left + groupGap * index + groupGap / 2;
-        const cy = chart.bottom - (item.occupancy / 100) * chartHeight;
+        const occupancy = Math.min(100, Math.max(0, safeNumber(item.occupancy)));
+        const cy = chart.bottom - (occupancy / 100) * chartHeight;
         return (
           <circle
-            key={item.day}
+            key={item.date || item.label}
             cx={cx}
             cy={cy}
             r="3"
@@ -322,7 +423,7 @@ function ChartLegend({ color, label, line = false }) {
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[#475569]">
       <span
         aria-hidden="true"
-        className={line ? 'h-0.5 w-3' : 'h-2.5 w-2.5 rounded-[2px]'}
+        className={line ? 'h-0.5 w-3' : 'h-2.5 w-2.5 rounded-xs'}
         style={{ backgroundColor: color }}
       />
       {label}
@@ -333,7 +434,7 @@ function ChartLegend({ color, label, line = false }) {
 function Panel({ children, className = '' }) {
   return (
     <section
-      className={`min-w-0 rounded-xl border border-[#DCECF8] bg-white p-4 shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:p-[17px] ${className}`}
+      className={`min-w-0 rounded-xl border border-[#DCECF8] bg-white p-4 shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:p-4.25 ${className}`}
     >
       {children}
     </section>
@@ -341,9 +442,70 @@ function Panel({ children, className = '' }) {
 }
 
 function DashboardPage() {
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getDashboardData()
+      .then((data) => {
+        if (active) setDashboardData(data);
+      })
+      .catch((error) => {
+        console.error('Không thể tải dữ liệu Dashboard.', error);
+        if (!active) return;
+        const status = error.response?.status;
+        setErrorMessage(
+          status === 401 || status === 403
+            ? 'Không có quyền xem Dashboard. Vui lòng đăng nhập bằng tài khoản Admin.'
+            : error.response?.data?.message ||
+                error.message ||
+                'Không thể tải dữ liệu Dashboard.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const overview = dashboardData?.overview || {};
+  const metrics = buildMetrics(overview);
+  const dailyRevenue = Array.isArray(dashboardData?.dailyRevenue)
+    ? dashboardData.dailyRevenue
+    : [];
+  const chartData = dailyRevenue.map((item, index) => ({
+    ...item,
+    occupancy: historicalOccupancy[index] ?? 0,
+  }));
+  const roomTypes = buildRoomTypeData(dashboardData?.roomTypeRevenue);
+  const roomMap = Array.isArray(overview.roomMap) ? overview.roomMap : [];
+  const floorRooms = groupRoomsByFloor(roomMap);
+  const topRoomType = roomTypes.length
+    ? roomTypes.reduce((top, type) => (type.revenue > top.revenue ? type : top))
+    : null;
+
   return (
     <div className="min-w-0">
-            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 sm:gap-6">
+            <div className="mx-auto flex w-full max-w-360 flex-col gap-4 sm:gap-6">
+              {loading && (
+                <p className="text-xs text-[#526575]" role="status">
+                  Đang tải dữ liệu Dashboard...
+                </p>
+              )}
+              {errorMessage && (
+                <p
+                  className="rounded-lg border border-[#D9534F] bg-white px-3 py-2 text-sm text-[#D9534F]"
+                  role="alert"
+                >
+                  {errorMessage}
+                </p>
+              )}
+
               <section
                 aria-label="Chỉ số tổng quan"
                 className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8 xl:gap-2"
@@ -357,7 +519,7 @@ function DashboardPage() {
                 aria-label="Biểu đồ doanh thu"
                 className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12"
               >
-                <Panel className="flex min-h-[340px] flex-col gap-4 xl:col-span-7 xl:min-h-[376px]">
+                <Panel className="flex min-h-85 flex-col gap-4 xl:col-span-7 xl:min-h-94">
                   <div className="flex flex-col gap-2">
                     <div>
                       <h1 className="text-base font-bold text-[#075A9C] sm:text-lg">
@@ -373,12 +535,12 @@ function DashboardPage() {
                       <ChartLegend color="#075A9C" label="% Lấp đầy" line />
                     </div>
                   </div>
-                  <div className="min-h-[230px] flex-1 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC]/70 p-2 sm:p-3">
-                    <RevenueChart />
+                  <div className="min-h-57.5 flex-1 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC]/70 p-2 sm:p-3">
+                    <RevenueChart data={chartData} />
                   </div>
                 </Panel>
 
-                <Panel className="flex min-h-[340px] flex-col gap-5 xl:col-span-5 xl:min-h-[376px]">
+                <Panel className="flex min-h-85 flex-col gap-5 xl:col-span-5 xl:min-h-94">
                   <div>
                     <h2 className="text-base font-bold text-[#075A9C] sm:text-lg">
                       Cơ cấu doanh thu theo loại phòng
@@ -389,20 +551,25 @@ function DashboardPage() {
                   </div>
                   <div className="flex flex-1 flex-wrap items-center justify-center gap-5 sm:gap-8">
                     <div
-                      aria-label="Hạng A chiếm 42%, hạng B 35%, hạng C 23%"
+                      aria-label={
+                        topRoomType
+                          ? `${topRoomType.grade} chiếm ${topRoomType.share.toFixed(0)}%`
+                          : 'Chưa có doanh thu theo loại phòng'
+                      }
                       className="relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full"
                       role="img"
-                      style={{
-                        background:
-                          'conic-gradient(#0D8BEA 0% 42%, #FFC542 42% 77%, #2E8B57 77% 100%)',
-                      }}
+                      style={{ background: getDonutBackground(roomTypes) }}
                     >
-                      <div className="flex h-[92px] w-[92px] flex-col items-center justify-center rounded-full bg-white">
-                        <span className="text-[10px] font-semibold text-[#526575]">HẠNG A</span>
-                        <strong className="text-xl text-[#075A9C]">42%</strong>
+                      <div className="flex h-23 w-23 flex-col items-center justify-center rounded-full bg-white">
+                        <span className="text-[10px] font-semibold text-[#526575]">
+                          {topRoomType?.grade || 'DOANH THU'}
+                        </span>
+                        <strong className="text-xl text-[#075A9C]">
+                          {topRoomType ? `${topRoomType.share.toFixed(0)}%` : '0%'}
+                        </strong>
                       </div>
                     </div>
-                    <div className="flex min-w-[170px] flex-col gap-3">
+                    <div className="flex min-w-42.5 flex-col gap-3">
                       {roomTypes.map((type) => (
                         <div key={type.name} className="flex items-start gap-2">
                           <span
@@ -415,7 +582,7 @@ function DashboardPage() {
                               {type.name}
                             </h3>
                             <p className="text-[10px] leading-4 text-[#64748B]">
-                              {type.rate} • {type.share}
+                              {type.rate} • {type.share.toFixed(0)}%
                               <br />({type.total})
                             </p>
                           </div>
@@ -430,7 +597,7 @@ function DashboardPage() {
                 aria-label="Tình trạng phòng và cảnh báo"
                 className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12"
               >
-                <Panel className="flex min-h-[304px] flex-col gap-4 xl:col-span-7">
+                <Panel className="flex flex-col gap-4 xl:col-span-7">
                   <div>
                     <h2 className="text-base font-bold text-[#075A9C] sm:text-lg">
                       Sơ đồ ma trận phòng trực quan
@@ -443,7 +610,7 @@ function DashboardPage() {
                         >
                           <span
                             aria-hidden="true"
-                            className="h-2 w-2 rounded-[2px]"
+                            className="h-2 w-2 rounded-xs"
                             style={{ backgroundColor: item.color }}
                           />
                           {item.label}
@@ -455,33 +622,41 @@ function DashboardPage() {
                     {floorRooms.map(({ floor, rooms }) => (
                       <div
                         key={floor}
-                        className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[64px_minmax(0,1fr)]"
+                        className="flex min-w-0 items-center gap-2"
                       >
-                        <span className="text-center text-[10px] font-bold text-[#526575] sm:text-xs">
-                          TẦNG {floor}
+                        <span className="w-13 shrink-0 text-center text-[10px] font-bold text-[#526575] sm:text-xs">
+                          {floor === null ? 'KHÁC' : `TẦNG ${floor}`}
                         </span>
-                        <div className="grid grid-cols-6 gap-1 sm:grid-cols-12 sm:gap-1.5">
-                          {rooms.map(([number, state]) => (
-                            <span
-                              key={number}
-                              aria-label={`Phòng ${number}: ${roomStatuses[state].label}`}
-                              className="flex h-6 min-w-0 items-center justify-center rounded text-[10px] font-semibold text-white sm:text-xs"
-                              style={{ backgroundColor: roomStatuses[state].color }}
-                            >
-                              {number}
-                            </span>
-                          ))}
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1">
+                          {rooms.map((room) => {
+                            const status = roomStatuses[room.Status] || {
+                              color: '#64748B',
+                              label: 'Không xác định',
+                            };
+                            return (
+                              <span
+                                key={room.RoomID}
+                                aria-label={`Phòng ${room.RoomNumber}: ${status.label}, ${room.TypeName}`}
+                                className="flex h-6 w-10 shrink-0 items-center justify-center rounded text-[10px] font-semibold text-white sm:text-xs"
+                                style={{ backgroundColor: status.color }}
+                                title={`${room.RoomNumber} • ${room.TypeName}`}
+                              >
+                                {room.RoomNumber}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}
                   </div>
                 </Panel>
 
-                <Panel className="min-h-[304px] xl:col-span-5">
+                <Panel className="xl:col-span-5">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-[#075A9C] sm:text-lg">
                       Cảnh báo &amp; Việc cần xử lý ngay
                     </h2>
+                    {/* Static UI - DB không lưu */}
                     <span className="shrink-0 rounded-full bg-[#D9534F] px-2.5 py-1 text-[9px] font-bold text-white">
                       3 YÊU CẦU
                     </span>
