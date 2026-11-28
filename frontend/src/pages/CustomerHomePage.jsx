@@ -24,13 +24,14 @@ import {
 import { FaHotel } from 'react-icons/fa6';
 import { Link, useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import {
+  formatDateForUi,
+  getDefaultSearchDates,
+  getPublicRoomTypes,
+  parseUiDate,
+} from '../services/customerPortalService';
 
 const createDate = (year, month, day) => new Date(year, month - 1, day);
-
-const formatDate = (date) =>
-  `${String(date.getDate()).padStart(2, '0')}/${String(
-    date.getMonth() + 1,
-  ).padStart(2, '0')}/${date.getFullYear()}`;
 
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
@@ -61,35 +62,54 @@ const readCustomer = () => {
   return null;
 };
 
-const roomTypes = [
-  {
-    name: 'Phòng loại A',
+// Static UI - DB không lưu
+const roomTypePresentation = {
+  A: {
     badge: 'Tiêu chuẩn',
     description:
       'Phòng tiêu chuẩn ấm cúng, nội thất hiện đại tinh tế, ánh sáng êm dịu mang đến không gian thư giãn…',
     image: '/images/room-type-a.jpeg',
     features: ['1 Giường Queen', 'Wi-Fi tốc độ cao', '28 m²'],
-    price: '150.000 VND',
   },
-  {
-    name: 'Phòng loại B',
+  B: {
     badge: 'Phổ biến',
     description:
       'Phòng cao cấp rộng rãi với không gian sinh hoạt nâng cao, tầm nhìn thoáng đãng và ban…',
     image: '/images/room-type-b.jpeg',
     features: ['1 Giường King', 'Hướng phố', '38 m²'],
-    price: '170.000 VND',
   },
-  {
-    name: 'Phòng loại C',
+  C: {
     badge: 'Thượng hạng',
     description:
       'Phòng Suite thượng hạng với phòng khách riêng biệt, bồn tắm thư giãn cao cấp và dịch vụ…',
     image: '/images/room-type-c.jpeg',
     features: ['Suite Thượng Hạng', 'Bồn tắm nằm', '54 m²'],
-    price: '200.000 VND',
   },
-];
+};
+
+const getRoomTypePresentation = (type) => {
+  const roomTypeId = String(type.RoomTypeID || '');
+  const presentation = roomTypePresentation[roomTypeId] || {};
+  const basePrice = Number(type.BasePrice);
+  const standardGuests = Number(type.StandardGuests);
+  const maxGuests = Number(type.MaxGuests);
+  const roomCount = Number(type.RoomCount);
+
+  return {
+    roomTypeId,
+    name: type.TypeName || `Hạng phòng ${roomTypeId || 'mới'}`,
+    badge: presentation.badge || 'Hạng phòng mới',
+    description:
+      presentation.description ||
+      'Không gian nghỉ ngơi tiện nghi, phù hợp với nhu cầu lưu trú của bạn.',
+    image: presentation.image || '/images/customer-home-hero.jpeg',
+    features: presentation.features || [],
+    price: Number.isFinite(basePrice) ? basePrice : 0,
+    standardGuests: Number.isFinite(standardGuests) ? standardGuests : 1,
+    maxGuests: Number.isFinite(maxGuests) ? maxGuests : 1,
+    roomCount: Number.isFinite(roomCount) ? roomCount : 0,
+  };
+};
 
 const facilities = [
   {
@@ -280,12 +300,19 @@ function CustomerHomePage() {
   const navigate = useNavigate();
   const [customer, setCustomer] = useState(readCustomer);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [checkIn, setCheckIn] = useState(() => createDate(2026, 10, 25));
-  const [checkOut, setCheckOut] = useState(() => createDate(2026, 10, 27));
+  const [defaultDates] = useState(getDefaultSearchDates);
+  const [checkIn, setCheckIn] = useState(() => parseUiDate(defaultDates.checkIn));
+  const [checkOut, setCheckOut] = useState(() => parseUiDate(defaultDates.checkOut));
   const [guests, setGuests] = useState('2 khách');
   const [openCalendar, setOpenCalendar] = useState(null);
-  const [checkInMonth, setCheckInMonth] = useState(() => createDate(2026, 10, 1));
-  const [checkOutMonth, setCheckOutMonth] = useState(() => createDate(2026, 10, 1));
+  const [checkInMonth, setCheckInMonth] = useState(
+    () => createDate(checkIn.getFullYear(), checkIn.getMonth() + 1, 1),
+  );
+  const [checkOutMonth, setCheckOutMonth] = useState(
+    () => createDate(checkOut.getFullYear(), checkOut.getMonth() + 1, 1),
+  );
+  const [roomTypes, setRoomTypes] = useState([]);
+  const [roomTypesError, setRoomTypesError] = useState('');
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [isChatHovered, setIsChatHovered] = useState(false);
@@ -303,6 +330,33 @@ function CustomerHomePage() {
   const checkOutRef = useRef(null);
   const accountRef = useRef(null);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPublicRoomTypes()
+      .then((types) => {
+        if (!Array.isArray(types)) {
+          throw new Error('Dữ liệu hạng phòng từ máy chủ không hợp lệ.');
+        }
+        if (!cancelled) {
+          setRoomTypes(types.map(getRoomTypePresentation));
+          setRoomTypesError('');
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setRoomTypesError(
+            error.response?.data?.message ||
+              error.message ||
+              'Không thể tải danh sách hạng phòng. Vui lòng thử lại.',
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) {
@@ -368,12 +422,21 @@ function CustomerHomePage() {
     });
   };
 
-  const navigateToRooms = () => {
+  const navigateToRooms = (roomType) => {
+    if (!(checkIn instanceof Date) || !(checkOut instanceof Date) || checkOut <= checkIn) {
+      setToast({
+        message: 'Ngày trả phòng phải sau ngày nhận phòng. Vui lòng chọn lại.',
+        type: 'error',
+      });
+      return;
+    }
+
     const search = {
-      checkIn: formatDate(checkIn),
-      checkOut: formatDate(checkOut),
+      checkIn: formatDateForUi(checkIn),
+      checkOut: formatDateForUi(checkOut),
       guests: Number.parseInt(guests, 10),
     };
+    if (roomType) search.roomType = roomType;
     sessionStorage.setItem('roomSearch', JSON.stringify(search));
     const query = new URLSearchParams(search).toString();
     navigate(`/rooms?${query}`);
@@ -548,7 +611,7 @@ function CustomerHomePage() {
             <button
               type="button"
               onClick={() => scrollTo('booking-search')}
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0D8BEA] px-3 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:px-5"
+              className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-[#0D8BEA] px-3 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:px-5"
             >
               Đặt phòng
             </button>
@@ -577,7 +640,7 @@ function CustomerHomePage() {
               <button
                 type="button"
                 onClick={() => scrollTo('rooms')}
-                className="inline-flex h-11.75 items-center justify-center gap-2 rounded-xl bg-[#0D8BEA] px-8 text-sm font-bold text-white shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1),0_4px_6px_-4px_rgba(0,0,0,0.1)]"
+                className="inline-flex h-11.75 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0D8BEA] px-8 text-sm font-bold text-white shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1),0_4px_6px_-4px_rgba(0,0,0,0.1)]"
               >
                 <FiSearch aria-hidden="true" className="h-4 w-4" />
                 Khám phá phòng nghỉ
@@ -585,7 +648,7 @@ function CustomerHomePage() {
               <button
                 type="button"
                 onClick={() => scrollTo('about')}
-                className="inline-flex h-12.25 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/15 px-8.25 text-sm font-bold text-white backdrop-blur-md"
+                className="inline-flex h-12.25 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/15 px-8.25 text-sm font-bold text-white backdrop-blur-md"
               >
                 Khám phá khách sạn
                 <FiArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -617,7 +680,7 @@ function CustomerHomePage() {
                   id="check-in-date"
                   aria-label="Ngày nhận phòng"
                   type="text"
-                  value={formatDate(checkIn)}
+                  value={formatDateForUi(checkIn)}
                   readOnly
                   onClick={() => openDatePicker('checkIn', checkIn)}
                   className="h-12 w-full cursor-pointer rounded-lg border border-[#DCECF8] bg-white px-4.25 pr-11 text-sm font-normal text-[#526575] outline-none focus:border-[#0D8BEA]"
@@ -650,7 +713,7 @@ function CustomerHomePage() {
                   id="check-out-date"
                   aria-label="Ngày trả phòng"
                   type="text"
-                  value={formatDate(checkOut)}
+                  value={formatDateForUi(checkOut)}
                   readOnly
                   onClick={() => openDatePicker('checkOut', checkOut)}
                   className="h-12 w-full cursor-pointer rounded-lg border border-[#DCECF8] bg-white px-4.25 pr-11 text-sm font-normal text-[#526575] outline-none focus:border-[#0D8BEA]"
@@ -685,7 +748,7 @@ function CustomerHomePage() {
                 aria-label="Số khách"
                 value={guests}
                 onChange={(event) => setGuests(event.target.value)}
-                className="h-12 w-full appearance-none rounded-lg border border-[#DCECF8] bg-white px-4.25 text-sm font-normal text-[#526575] outline-none focus:border-[#0D8BEA]"
+                className="h-12 w-full cursor-pointer appearance-none rounded-lg border border-[#DCECF8] bg-white px-4.25 text-sm font-normal text-[#526575] outline-none focus:border-[#0D8BEA]"
               >
                 {['1 khách', '2 khách', '3 khách', '4 khách'].map((guest) => (
                   <option key={guest} value={guest}>
@@ -696,7 +759,7 @@ function CustomerHomePage() {
             </label>
             <button
               type="submit"
-              className="mt-auto inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-6 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
+              className="mt-auto inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-6 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
             >
               <FiSearch aria-hidden="true" className="h-3.75 w-3.75" />
               Tìm phòng
@@ -725,10 +788,20 @@ function CustomerHomePage() {
             </div>
 
             <div className="grid w-full grid-cols-1 gap-8 lg:grid-cols-3">
+              {roomTypesError && (
+                <p role="alert" className="col-span-full rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  {roomTypesError}
+                </p>
+              )}
+              {!roomTypes.length && !roomTypesError && (
+                <p role="status" className="col-span-full text-center text-sm text-[#526575]">
+                  Đang tải danh sách hạng phòng...
+                </p>
+              )}
               {roomTypes.map((room) => (
                 <article
-                  key={room.name}
-                  className="flex h-124.25 min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCECF8] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                  key={room.roomTypeId}
+                  className="flex min-h-124.25 min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCECF8] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
                 >
                   <div className="relative h-60 shrink-0">
                     <img
@@ -738,9 +811,9 @@ function CustomerHomePage() {
                     />
                     <span
                       className={`absolute right-4 top-4 rounded-full px-3 py-1 text-xs font-semibold shadow-[0_1px_1px_rgba(0,0,0,0.05)] ${
-                        room.name === 'Phòng loại A'
+                        room.roomTypeId === 'A'
                           ? 'border border-[#DCECF8] bg-white text-[#075A9C] backdrop-blur-md'
-                          : room.name === 'Phòng loại B'
+                          : room.roomTypeId === 'B'
                             ? 'bg-[#0D8BEA] text-white'
                             : 'bg-[#075A9C] text-white'
                       }`}
@@ -756,7 +829,7 @@ function CustomerHomePage() {
                       <p className="line-clamp-3 min-h-16.75 text-sm leading-normal text-[#526575]">
                         {room.description}
                       </p>
-                      <ul className="mt-2 flex flex-wrap gap-2">
+                      <ul className="mt-2 flex flex-nowrap gap-2">
                         {room.features.map((feature, index) => (
                           <li
                             key={feature}
@@ -778,7 +851,7 @@ function CustomerHomePage() {
                       <div>
                         <p className="text-xs text-[#526575]">Giá từ</p>
                         <p className="whitespace-nowrap text-xl font-bold text-[#0D8BEA]">
-                          {room.price}
+                          {room.price.toLocaleString('vi-VN')} VNĐ
                           <span className="ml-1 text-xs font-normal text-[#526575]">
                             {' / đêm'}
                           </span>
@@ -787,7 +860,7 @@ function CustomerHomePage() {
                       <button
                         type="button"
                         onClick={() => setSelectedRoom(room)}
-                        className="inline-flex h-10 items-center gap-1 rounded-lg bg-white text-sm font-bold text-[#0D8BEA] underline"
+                        className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-lg bg-white text-sm font-bold text-[#0D8BEA] underline transition-colors hover:text-[#075A9C]"
                       >
                         Xem chi tiết
                         <FiArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -969,8 +1042,28 @@ function CustomerHomePage() {
                   </li>
                 ))}
               </ul>
+              <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-3 text-center">
+                <div>
+                  <dt className="text-xs text-[#526575]">Khách tiêu chuẩn</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#075A9C]">
+                    {selectedRoom.standardGuests} khách
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#526575]">Sức chứa tối đa</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#075A9C]">
+                    {selectedRoom.maxGuests} khách
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[#526575]">Tổng số phòng</dt>
+                  <dd className="mt-1 text-sm font-bold text-[#075A9C]">
+                    {selectedRoom.roomCount} phòng
+                  </dd>
+                </div>
+              </dl>
               <p className="mt-5 border-t border-[#DCECF8] pt-4 text-lg font-bold text-[#0D8BEA]">
-                {selectedRoom.price} / đêm
+                {selectedRoom.price.toLocaleString('vi-VN')} VNĐ / đêm
               </p>
               <button
                 type="button"
@@ -980,9 +1073,9 @@ function CustomerHomePage() {
                     message: `Đang tìm phòng phù hợp với ${selectedRoom.name}.`,
                     type: 'success',
                   });
-                  scrollTo('booking-search');
+                  navigateToRooms(selectedRoom.roomTypeId);
                 }}
-                className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-lg bg-[#0D8BEA] text-sm font-bold text-white"
+                className="mt-4 inline-flex h-11 cursor-pointer w-full items-center justify-center rounded-lg bg-[#0D8BEA] text-sm font-bold text-white"
               >
                 Tìm phòng này
               </button>

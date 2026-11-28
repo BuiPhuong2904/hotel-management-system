@@ -22,54 +22,59 @@ import {
 import { FaHotel } from 'react-icons/fa6';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import {
+  formatDateForApi,
+  formatDateForUi,
+  getAvailableRooms,
+  getDefaultSearchDates,
+  getPublicRoomTypes,
+  parseUiDate,
+} from '../services/customerPortalService';
 
-const DEFAULT_SEARCH = {
-  checkIn: '25/10/2026',
-  checkOut: '27/10/2026',
-  guests: 2,
-};
-
-const roomTypes = [
-  {
-    id: 'A',
-    name: 'Phòng loại A',
+// Static UI - DB không lưu
+const roomTypePresentation = {
+  A: {
     rank: 'Tiêu chuẩn',
-    price: 150000,
     image: '/images/figma-room-type-a.png',
     gallery: ['/images/figma-room-type-a.png', '/images/figma-room-detail-workspace.png', '/images/figma-room-detail-bathroom.png'],
     description: 'Phòng tiêu chuẩn ấm cúng với nội thất hiện đại, ánh sáng dịu nhẹ, phù hợp cho kỳ nghỉ thư thái.',
     features: ['1 Giường Queen', 'Wi-Fi tốc độ cao', '28 m²'],
-    roomNumbers: ['P101', 'P102', 'P105'],
     view: 'Hướng phố',
     area: '28m²',
   },
-  {
-    id: 'B',
-    name: 'Phòng loại B',
+  B: {
     rank: 'Phổ biến',
-    price: 170000,
     image: '/images/figma-room-type-b.png',
     gallery: ['/images/figma-room-detail-main.png', '/images/figma-room-detail-workspace.png', '/images/figma-room-detail-bathroom.png'],
     description: 'Phòng cao cấp rộng rãi với không gian thoáng đãng, tầm nhìn thành phố và bàn làm việc tiện nghi.',
     features: ['1 Giường King', 'Hướng phố', '38 m²'],
-    roomNumbers: ['P201', 'P202'],
     view: 'Hướng phố',
     area: '38m²',
   },
-  {
-    id: 'C',
-    name: 'Phòng loại C',
+  C: {
     rank: 'Thượng hạng',
-    price: 200000,
     image: '/images/figma-room-type-c.png',
     gallery: ['/images/figma-room-type-c.png', '/images/figma-room-detail-workspace.png', '/images/figma-room-detail-bathroom.png'],
     description: 'Phòng Suite thượng hạng với phòng khách riêng biệt,bồn tắm thư giãn cao cấp và dịch vụ ưu tiên.',
     features: ['Suite Thượng Hạng', 'Bồn tắm nằm', '54 m²'],
-    roomNumbers: ['P301', 'P302'],
     view: 'Ban công riêng',
     area: '54m²',
   },
-];
+};
+
+const fallbackRoomPresentation = {
+  rank: 'Hạng phòng mới',
+  image: '/images/customer-home-hero.jpeg',
+  gallery: [
+    '/images/customer-home-hero.jpeg',
+    '/images/figma-room-detail-workspace.png',
+    '/images/figma-room-detail-bathroom.png',
+  ],
+  description: 'Không gian nghỉ ngơi tiện nghi, phù hợp với nhu cầu lưu trú của bạn.',
+  features: [],
+  view: 'Đang cập nhật',
+  area: 'Đang cập nhật',
+};
 
 const roomFacilities = [
   'Giường King / Queen',
@@ -85,30 +90,39 @@ const policies = [
 ];
 
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')} VNĐ`;
-const parseDate = (value) => {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value || '');
-  if (!match) return null;
-  const [, day, month, year] = match;
-  const date = new Date(Number(year), Number(month) - 1, Number(day));
-  return date.getFullYear() === Number(year) &&
-    date.getMonth() === Number(month) - 1 &&
-    date.getDate() === Number(day)
-    ? date
-    : null;
-};
-const formatDate = (date) =>
-  `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+const formatDate = formatDateForUi;
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 const dayNumber = (date) =>
   Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
-const getAvailableRoomNumbers = (room, checkIn, checkOut) => {
-  const soldOutStart = parseDate('25/10/2026');
-  const soldOutEnd = parseDate('27/10/2026');
-  const overlapsSoldOutDates =
-    dayNumber(checkIn) < dayNumber(soldOutEnd) &&
-    dayNumber(checkOut) > dayNumber(soldOutStart);
-  return room.id === 'C' && overlapsSoldOutDates ? [] : room.roomNumbers;
+const safeNumber = (value, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+const SELECTED_ROOM_STORAGE_KEY = 'customerPortalSelectedRooms';
+
+const readStoredRoomSelection = () => {
+  const storedValue = sessionStorage.getItem(SELECTED_ROOM_STORAGE_KEY);
+  if (!storedValue) return [];
+  try {
+    const rooms = JSON.parse(storedValue);
+    return Array.isArray(rooms)
+      ? rooms
+        .filter((room) => room && room.roomId !== undefined)
+        .map((room) => ({
+          roomId: room.roomId,
+          number: String(room.number || ''),
+          typeId: String(room.typeId || ''),
+          typeName: String(room.typeName || 'Hạng phòng'),
+          price: Math.max(0, safeNumber(room.price)),
+          standardGuests: Math.max(1, safeNumber(room.standardGuests, 1)),
+          maxGuests: Math.max(1, safeNumber(room.maxGuests, 1)),
+        }))
+      : [];
+  } catch (error) {
+    console.error('Không thể đọc lựa chọn phòng đã lưu.', error);
+    return [];
+  }
 };
 
 function readSearch(locationSearch) {
@@ -123,21 +137,70 @@ function readSearch(locationSearch) {
     }
   }
 
-  const checkIn = parseDate(query.get('checkIn')) || parseDate(stored.checkIn);
-  const checkOut = parseDate(query.get('checkOut')) || parseDate(stored.checkOut);
+  const defaults = getDefaultSearchDates();
+  const defaultCheckIn = parseUiDate(defaults.checkIn);
+  const defaultCheckOut = parseUiDate(defaults.checkOut);
+  const checkIn = parseUiDate(query.get('checkIn')) || parseUiDate(stored.checkIn);
+  const checkOut = parseUiDate(query.get('checkOut')) || parseUiDate(stored.checkOut);
   const requestedGuests = Number(query.get('guests') || stored.guests);
   const guests = Number.isInteger(requestedGuests)
     ? Math.max(1, Math.min(6, requestedGuests))
-    : DEFAULT_SEARCH.guests;
-  const safeCheckIn = checkIn || parseDate(DEFAULT_SEARCH.checkIn);
-  const safeCheckOut = checkOut || parseDate(DEFAULT_SEARCH.checkOut);
+    : 2;
+  const safeCheckIn = checkIn || defaultCheckIn;
+  const safeCheckOut = checkOut || defaultCheckOut;
+  const roomTypeParam = query.get('roomType') || stored.roomType || '';
+  const roomTypes = String(roomTypeParam)
+    .split(',')
+    .map((typeId) => typeId.trim())
+    .filter(Boolean);
+  const requestedMaxPrice = Number(query.get('maxPrice') || stored.maxPrice);
+  const requestedSort = query.get('sort') || stored.sortOrder;
 
   return {
     checkIn: safeCheckIn,
     checkOut: safeCheckOut > safeCheckIn ? safeCheckOut : addDays(safeCheckIn, 1),
     guests,
+    roomTypes: roomTypes.length ? roomTypes : null,
+    maxPrice: Number.isFinite(requestedMaxPrice) && requestedMaxPrice > 0
+      ? requestedMaxPrice
+      : 0,
+    sortOrder: ['recommended', 'ascending', 'descending'].includes(requestedSort)
+      ? requestedSort
+      : 'recommended',
+    facilities: query.getAll('facility').length
+      ? query.getAll('facility')
+      : Array.isArray(stored.facilities)
+        ? stored.facilities
+        : [],
   };
 }
+
+const buildRoomTypes = (types, availableRooms) =>
+  types.map((type) => {
+    const id = String(type.RoomTypeID || '');
+    const presentation = roomTypePresentation[id] || fallbackRoomPresentation;
+    const price = safeNumber(type.BasePrice);
+    const roomTypeRooms = availableRooms.filter(
+      (room) => String(room.RoomTypeID) === id,
+    );
+
+    return {
+      id,
+      name: type.TypeName || `Hạng phòng ${id || 'mới'}`,
+      rank: presentation.rank,
+      price,
+      image: presentation.image,
+      gallery: presentation.gallery,
+      description: presentation.description,
+      features: presentation.features,
+      roomNumbers: roomTypeRooms,
+      view: presentation.view,
+      area: presentation.area,
+      standardGuests: Math.max(1, safeNumber(type.StandardGuests, 1)),
+      maxGuests: Math.max(1, safeNumber(type.MaxGuests, 1)),
+      roomCount: Math.max(0, safeNumber(type.RoomCount)),
+    };
+  });
 
 function DatePicker({ label, value, minimumDate, onChange }) {
   const [open, setOpen] = useState(false);
@@ -534,16 +597,74 @@ function RoomSearchResults({ initialSearch }) {
   const [checkIn, setCheckIn] = useState(initialSearch.checkIn);
   const [checkOut, setCheckOut] = useState(initialSearch.checkOut);
   const [guests, setGuests] = useState(initialSearch.guests);
-  const [sortOrder, setSortOrder] = useState('recommended');
-  const [selectedTypes, setSelectedTypes] = useState(['A', 'B', 'C']);
-  const [selectedFacilities, setSelectedFacilities] = useState([]);
-  const [maxPrice, setMaxPrice] = useState(200000);
-  const [selectedRooms, setSelectedRooms] = useState([]);
+  const [roomTypes, setRoomTypes] = useState([]);
+  const [loadedSearchKey, setLoadedSearchKey] = useState('');
+  const [loadError, setLoadError] = useState(null);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [sortOrder, setSortOrder] = useState(initialSearch.sortOrder);
+  const [selectedTypes, setSelectedTypes] = useState(initialSearch.roomTypes);
+  const [selectedFacilities, setSelectedFacilities] = useState(initialSearch.facilities);
+  const [maxPrice, setMaxPrice] = useState(initialSearch.maxPrice);
+  const [selectedRooms, setSelectedRooms] = useState(readStoredRoomSelection);
   const [detailRoom, setDetailRoom] = useState(null);
   const [toast, setToast] = useState(null);
   const toastTimeout = useRef(null);
+  const requestKey = `${formatDateForApi(initialSearch.checkIn)}|${formatDateForApi(initialSearch.checkOut)}|${refreshCount}`;
+  const isLoading = loadedSearchKey !== requestKey && loadError?.key !== requestKey;
+  const isSearchDirty =
+    dayNumber(checkIn) !== dayNumber(initialSearch.checkIn) ||
+    dayNumber(checkOut) !== dayNumber(initialSearch.checkOut) ||
+    guests !== initialSearch.guests;
 
   useEffect(() => () => window.clearTimeout(toastTimeout.current), []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    Promise.all([
+      getPublicRoomTypes(),
+      getAvailableRooms({
+        checkIn: formatDate(initialSearch.checkIn),
+        checkOut: formatDate(initialSearch.checkOut),
+      }),
+    ])
+      .then(([types, availableRooms]) => {
+        if (!Array.isArray(types) || !Array.isArray(availableRooms)) {
+          throw new Error('Dữ liệu phòng từ máy chủ không hợp lệ.');
+        }
+        if (cancelled) return;
+
+        const nextRoomTypes = buildRoomTypes(types, availableRooms);
+        const availableRoomIds = new Set(
+          availableRooms.map((room) => String(room.RoomID)),
+        );
+        setRoomTypes(nextRoomTypes);
+        setSelectedRooms((current) =>
+          current.filter((room) => availableRoomIds.has(String(room.roomId))),
+        );
+        sessionStorage.removeItem(SELECTED_ROOM_STORAGE_KEY);
+        setLoadError(null);
+        setLoadedSearchKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setRoomTypes([]);
+        setSelectedRooms([]);
+        sessionStorage.removeItem(SELECTED_ROOM_STORAGE_KEY);
+        setLoadError({
+          key: requestKey,
+          message:
+            error.response?.data?.message ||
+            error.message ||
+            'Không thể tải phòng. Vui lòng kiểm tra kết nối và thử lại.',
+        });
+        setLoadedSearchKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSearch, requestKey]);
 
   useEffect(() => {
     if (!detailRoom) return undefined;
@@ -557,11 +678,21 @@ function RoomSearchResults({ initialSearch }) {
   const nights = Math.max(1, dayNumber(checkOut) - dayNumber(checkIn));
   const guestCount = guests;
   const total = selectedRooms.reduce((sum, room) => sum + room.price * nights, 0);
-  const maximumCapacity = selectedRooms.length * 3;
+  const maximumCapacity = selectedRooms.reduce(
+    (sum, room) => sum + room.maxGuests,
+    0,
+  );
   const capacityAvailable = selectedRooms.length > 0 && maximumCapacity >= guestCount;
+  const priceRange = roomTypes.map((room) => room.price);
+  const minRoomPrice = priceRange.length ? Math.min(...priceRange) : 150000;
+  const maxRoomPrice = priceRange.length ? Math.max(...priceRange) : 200000;
 
   const filteredRooms = useMemo(() => {
-    let rooms = roomTypes.filter((room) => selectedTypes.includes(room.id) && room.price <= maxPrice);
+    let rooms = roomTypes.filter(
+      (room) =>
+        (!selectedTypes || selectedTypes.includes(room.id)) &&
+        (!maxPrice || room.price <= maxPrice),
+    );
     if (selectedFacilities.includes(roomFacilities[0])) {
       rooms = rooms.filter((room) => room.id !== 'C');
     }
@@ -574,27 +705,53 @@ function RoomSearchResults({ initialSearch }) {
     if (sortOrder === 'ascending') rooms = [...rooms].sort((a, b) => a.price - b.price);
     if (sortOrder === 'descending') rooms = [...rooms].sort((a, b) => b.price - a.price);
     return rooms;
-  }, [maxPrice, selectedFacilities, selectedTypes, sortOrder]);
+  }, [maxPrice, roomTypes, selectedFacilities, selectedTypes, sortOrder]);
 
   const searchRooms = (event) => {
     event.preventDefault();
-    if (checkOut <= checkIn) setCheckOut(addDays(checkIn, 1));
-    setSelectedRooms([]);
+    if (!(checkIn instanceof Date) || !(checkOut instanceof Date) || checkOut <= checkIn) {
+      setToast({
+        message: 'Ngày trả phòng phải sau ngày nhận phòng. Vui lòng chọn lại.',
+        type: 'error',
+      });
+      return;
+    }
+
     const search = {
       checkIn: formatDate(checkIn),
-      checkOut: formatDate(checkOut <= checkIn ? addDays(checkIn, 1) : checkOut),
+      checkOut: formatDate(checkOut),
       guests: guestCount,
+      maxPrice,
+      sortOrder,
+      facilities: selectedFacilities,
     };
+    if (selectedTypes) search.roomType = selectedTypes.join(',');
     sessionStorage.setItem('roomSearch', JSON.stringify(search));
-    navigate(`/rooms?${new URLSearchParams(search).toString()}`);
+    sessionStorage.setItem(
+      SELECTED_ROOM_STORAGE_KEY,
+      JSON.stringify(selectedRooms),
+    );
+    const params = new URLSearchParams({
+      checkIn: search.checkIn,
+      checkOut: search.checkOut,
+      guests: String(search.guests),
+    });
+    if (search.roomType) params.set('roomType', search.roomType);
+    if (maxPrice) params.set('maxPrice', String(maxPrice));
+    if (sortOrder !== 'recommended') params.set('sort', sortOrder);
+    selectedFacilities.forEach((facility) => params.append('facility', facility));
+    navigate(`/rooms?${params.toString()}`);
+    setRefreshCount((count) => count + 1);
   };
 
   const toggleType = (typeId) => {
-    setSelectedTypes((current) =>
-      current.includes(typeId)
-        ? current.filter((value) => value !== typeId)
-        : [...current, typeId],
-    );
+    setSelectedTypes((current) => {
+      const currentTypes = current || roomTypes.map((room) => room.id);
+      const nextTypes = currentTypes.includes(typeId)
+        ? currentTypes.filter((value) => value !== typeId)
+        : [...currentTypes, typeId];
+      return nextTypes.length === roomTypes.length ? null : nextTypes;
+    });
   };
   const toggleFacility = (facility) => {
     setSelectedFacilities((current) =>
@@ -605,27 +762,40 @@ function RoomSearchResults({ initialSearch }) {
   };
   const toggleRoom = (roomType, number) => {
     setSelectedRooms((current) => {
-      const exists = current.some((room) => room.number === number);
+      const exists = current.some(
+        (room) => String(room.roomId) === String(number.RoomID),
+      );
       return exists
-        ? current.filter((room) => room.number !== number)
+        ? current.filter((room) => String(room.roomId) !== String(number.RoomID))
         : [...current, {
-          number,
+          roomId: number.RoomID,
+          number: String(number.RoomNumber),
           typeId: roomType.id,
           typeName: roomType.name,
           price: roomType.price,
+          standardGuests: roomType.standardGuests,
+          maxGuests: roomType.maxGuests,
         }];
     });
   };
   const clearFilters = () => {
-    setSelectedTypes(['A', 'B', 'C']);
+    setSelectedTypes(null);
     setSelectedFacilities([]);
-    setMaxPrice(200000);
+    setMaxPrice(0);
     setSortOrder('recommended');
   };
   const continueBooking = () => {
-    if (!capacityAvailable) return;
+    if (!capacityAvailable || isLoading || isSearchDirty) return;
     const booking = {
-      rooms: selectedRooms,
+      rooms: selectedRooms.map((room) => ({
+        roomId: room.roomId,
+        number: room.number,
+        typeId: room.typeId,
+        typeName: room.typeName,
+        price: room.price,
+        standardGuests: room.standardGuests,
+        maxGuests: room.maxGuests,
+      })),
       checkIn: formatDate(checkIn),
       checkOut: formatDate(checkOut),
       guests: guestCount,
@@ -662,7 +832,7 @@ function RoomSearchResults({ initialSearch }) {
           </p>
         </section>
 
-        <form onSubmit={searchRooms} className="mb-6 grid grid-cols-1 gap-6 rounded-2xl border border-[#DCECF8] bg-white p-5.25 shadow-[0_4px_10px_rgba(7,90,156,0.06)] sm:grid-cols-2 lg:grid-cols-4">
+        <form onSubmit={searchRooms} className="mb-6 grid grid-cols-1 items-end gap-6 rounded-2xl border border-[#DCECF8] bg-white p-5.25 shadow-[0_4px_10px_rgba(7,90,156,0.06)] sm:grid-cols-2 lg:grid-cols-4">
           <DatePicker
             label="Ngày nhận phòng"
             value={checkIn}
@@ -677,19 +847,28 @@ function RoomSearchResults({ initialSearch }) {
             minimumDate={addDays(checkIn, 1)}
             onChange={setCheckOut}
           />
-          <label className="flex flex-col gap-1.5 text-[14px] leading-3.5 font-bold text-[#526575]">
+          <label className="flex flex-col gap-1.5 text-sm font-bold text-[#526575]">
             Số khách
-            <select value={guestCount} onChange={(event) => setGuests(Number(event.target.value))} className="h-12 rounded-lg border border-[#DCECF8] bg-white px-4.25 text-[14px] leading-3.5 font-normal text-[#526575] outline-none focus:border-[#0D8BEA]">
-              {Array.from({ length: 6 }, (_, index) => index + 1).map((count) => (
-                <option key={count} value={count}>{count} khách</option>
-              ))}
-            </select>
+            <div className="relative">
+              <select value={guestCount} onChange={(event) => setGuests(Number(event.target.value))} className="h-12 w-full appearance-none rounded-lg border border-[#DCECF8] bg-white px-4.25 pr-10 text-sm font-normal text-[#526575] outline-none hover:border-[#0D8BEA] focus-visible:ring-2 focus-visible:ring-[#0D8BEA]">
+                {Array.from({ length: 6 }, (_, index) => index + 1).map((count) => (
+                  <option key={count} value={count}>{count} khách</option>
+                ))}
+              </select>
+              <FiChevronDown aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+            </div>
           </label>
-          <button type="submit" className="mt-auto inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-6 text-sm font-bold text-white hover:bg-[#0878CC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA]">
+          <button type="submit" className="mt-auto inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-6 text-sm font-bold text-white hover:bg-[#0878CC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA]">
             <FiSearch aria-hidden="true" className="h-4 w-4" />
             Tìm phòng
           </button>
         </form>
+
+        {isSearchDirty && (
+          <p role="status" className="mb-6 text-sm text-[#526575]">
+            Bấm “Tìm phòng” để cập nhật tình trạng phòng theo ngày và số khách mới.
+          </p>
+        )}
 
         <div className="grid items-start gap-6 xl:grid-cols-12">
           <aside className="rounded-xl border border-[#DCECF8] bg-white p-5.25 shadow-[0_1px_1px_rgba(7,90,156,0.05)] xl:col-span-3">
@@ -698,28 +877,27 @@ function RoomSearchResults({ initialSearch }) {
                 <FiFilter aria-hidden="true" className="h-5 w-5" />
                 Bộ lọc
               </h2>
-              <button type="button" onClick={clearFilters} className="text-xs font-normal text-[#0D8BEA]">Xóa bộ lọc</button>
+              <button type="button" onClick={clearFilters} className="text-xs cursor-pointer font-normal text-[#0D8BEA]">Xóa bộ lọc</button>
             </div>
               <div className="space-y-5 pt-4">
                 <label className="block text-sm font-bold text-[#526575]">
                   Sắp xếp theo
-                  <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-[#DCECF8] bg-white px-3 text-sm font-normal outline-none focus:border-[#0D8BEA]">
-                    <option value="recommended">Đề xuất</option>
-                    <option value="ascending">Giá tăng dần</option>
-                    <option value="descending">Giá giảm dần</option>
-                  </select>
+                  <div className="relative mt-2">
+                    <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#DCECF8] bg-white px-3 pr-10 text-sm font-normal outline-none hover:border-[#0D8BEA] focus-visible:ring-2 focus-visible:ring-[#0D8BEA]">
+                      <option value="recommended">Đề xuất</option>
+                      <option value="ascending">Giá tăng dần</option>
+                      <option value="descending">Giá giảm dần</option>
+                    </select>
+                    <FiChevronDown aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+                  </div>
                 </label>
                 <fieldset className="space-y-3">
                   <legend className="mb-2 text-sm font-bold text-[#075A9C]">Hạng phòng</legend>
                   {roomTypes.map((room) => (
                     <label key={room.id} className="flex cursor-pointer items-start gap-2 text-xs leading-5 text-[#526575]">
-                      <input type="checkbox" checked={selectedTypes.includes(room.id)} onChange={() => toggleType(room.id)} className="mt-1 accent-[#0D8BEA]" />
+                      <input type="checkbox" checked={!selectedTypes || selectedTypes.includes(room.id)} onChange={() => toggleType(room.id)} className="mt-1 accent-[#0D8BEA]" />
                       <span>
-                        {room.id === 'A' && 'Phòng loại A (Tiêu chuẩn)'}
-                        {room.id === 'B' && 'Phòng loại B (Cao cấp)'}
-                        {room.id === 'C' && 'Phòng loại C (Thương gia)'}
-                        {' '}
-                        {room.id === 'A' ? '150.000 VNĐ' : room.id === 'B' ? '170.000 VNĐ' : '200.000 VNĐ'}
+                        {room.name} ({room.rank}) — {formatPrice(room.price)}
                       </span>
                     </label>
                   ))}
@@ -735,9 +913,9 @@ function RoomSearchResults({ initialSearch }) {
                 </fieldset>
                 <label className="block text-sm font-bold text-[#526575]">
                   Giá tối đa / đêm
-                  <input type="range" min="150000" max="200000" step="10000" value={maxPrice} onChange={(event) => setMaxPrice(Number(event.target.value))} className="mt-3 w-full accent-[#0D8BEA]" />
+                  <input type="range" min={minRoomPrice} max={maxRoomPrice} step="10000" value={maxPrice || maxRoomPrice} onChange={(event) => setMaxPrice(Number(event.target.value))} className="mt-3 w-full accent-[#0D8BEA]" />
                   <span className="mt-1 flex justify-between text-[12px] leading-3.5 font-normal text-[#526575]">
-                    <span>150.000 VNĐ</span><span className="text-[#0D8BEA]">{formatPrice(maxPrice)}</span><span>200.000 VNĐ</span>
+                    <span>{formatPrice(minRoomPrice)}</span><span className="text-[#0D8BEA]">{formatPrice(maxPrice || maxRoomPrice)}</span><span>{formatPrice(maxRoomPrice)}</span>
                   </span>
                 </label>
                 <div className="rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-3.5 text-xs leading-5 text-[#526575]">
@@ -748,8 +926,18 @@ function RoomSearchResults({ initialSearch }) {
           </aside>
 
           <section aria-label="Danh sách hạng phòng" className="flex min-w-0 flex-col gap-4 xl:col-span-6">
+            {isLoading && (
+              <p role="status" className="rounded-xl border border-[#DCECF8] bg-white p-4 text-sm text-[#526575]">
+                Đang kiểm tra phòng trống...
+              </p>
+            )}
+            {loadError?.key === requestKey && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                {loadError.message}
+              </p>
+            )}
             {filteredRooms.map((room) => {
-              const availableRoomNumbers = getAvailableRoomNumbers(room, checkIn, checkOut);
+              const availableRoomNumbers = room.roomNumbers;
               const displayRoom = { ...room, roomNumbers: availableRoomNumbers };
               const available = availableRoomNumbers.length > 0;
               return (
@@ -764,7 +952,7 @@ function RoomSearchResults({ initialSearch }) {
                         <div>
                           <h2 className="text-[20px] leading-5 tracking-normal font-bold text-[#075A9C]">{room.name}</h2>
                           <p className={`mt-1 inline-flex rounded-[9999px] border px-2.25 py-0.75 text-[12px] leading-normal font-normal ${available ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#2E8B57]' : 'border-[#FECDD3] bg-[#FFF1F2] text-[#B45353]'}`}>
-                            {available ? `Còn ${room.roomNumbers.length} phòng trống` : 'Đã hết phòng trong ngày này'}
+                            {available ? `Còn ${room.roomNumbers.length} phòng trống` : 'Hết phòng trong ngày này'}
                           </p>
                         </div>
                         <p className="shrink-0 text-left text-[16px] leading-normal font-bold text-[#0D8BEA] sm:text-right">
@@ -785,15 +973,21 @@ function RoomSearchResults({ initialSearch }) {
                           </li>
                         ))}
                       </ul>
+                      {available && guestCount > room.maxGuests && (
+                        <p className="mt-2 text-xs text-[#526575]">
+                          Phòng tối đa {room.maxGuests} khách; bạn có thể chọn nhiều phòng để đủ chỗ cho {guestCount} khách.
+                        </p>
+                      )}
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#DCECF8] pt-3.25">
                         {available ? (
                           <div>
                             <p className="mb-2 text-sm font-semibold text-[#526575]">Chọn số phòng cụ thể:</p>
                             <div className="flex flex-wrap gap-2">
-                              {availableRoomNumbers.map((number) => {
-                                const isSelected = selectedRooms.some((selected) => selected.number === number);
+                              {availableRoomNumbers.map((availableRoom) => {
+                                const number = String(availableRoom.RoomNumber);
+                                const isSelected = selectedRooms.some((selected) => selected.roomId === availableRoom.RoomID);
                                 return (
-                                  <button key={number} type="button" aria-pressed={isSelected} onClick={() => toggleRoom(room, number)} className={`inline-flex h-7.5 items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-normal transition-colors ${isSelected ? 'border-[#DCECF8] bg-[#0D8BEA] text-white' : 'border-[#DCECF8] bg-white text-[#526575] hover:border-[#0D8BEA]'}`}>
+                                  <button key={availableRoom.RoomID} type="button" aria-pressed={isSelected} onClick={() => toggleRoom(room, availableRoom)} className={`inline-flex h-7.5 items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-normal transition-colors ${isSelected ? 'border-[#DCECF8] bg-[#0D8BEA] text-white' : 'border-[#DCECF8] bg-white text-[#526575] hover:border-[#0D8BEA]'}`}>
                                     {isSelected && <FiCheck aria-hidden="true" className="h-3.5 w-3.5" />}
                                     {number}
                                   </button>
@@ -806,7 +1000,7 @@ function RoomSearchResults({ initialSearch }) {
                             Không còn phòng trống từ {formatDate(checkIn)} đến {formatDate(checkOut)}. Vui lòng chọn ngày khác hoặc hạng phòng khác.
                           </p>
                         )}
-                        <button type="button" onClick={() => setDetailRoom(displayRoom)} className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#0D8BEA] hover:underline">
+                        <button type="button" onClick={() => setDetailRoom(displayRoom)} className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-sm font-bold text-[#0D8BEA] hover:underline">
                           Xem chi tiết <FiArrowRight aria-hidden="true" className="h-4 w-4" />
                         </button>
                       </div>
@@ -836,7 +1030,7 @@ function RoomSearchResults({ initialSearch }) {
               <div className="max-h-64 space-y-3 overflow-y-auto py-4">
                 {selectedRooms.length ? selectedRooms.map((room) => (
                   <article key={room.number} className="relative rounded-lg border border-[#DCECF8] bg-[#F7FBFF] p-2.75 pr-9">
-                    <button type="button" aria-label={`Bỏ chọn phòng ${room.number}`} onClick={() => toggleRoom(roomTypes.find((type) => type.id === room.typeId), room.number)} className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-[#526575] hover:bg-white hover:text-[#B45353]">
+                  <button type="button" aria-label={`Bỏ chọn phòng ${room.number}`} onClick={() => setSelectedRooms((current) => current.filter((selected) => selected.roomId !== room.roomId))} className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-[#526575] hover:bg-white hover:text-[#B45353]">
                       <FiX aria-hidden="true" className="h-4 w-4" />
                     </button>
                     <p className="text-sm text-[#526575]">Phòng {room.number} — {room.typeName}</p>
@@ -856,7 +1050,7 @@ function RoomSearchResults({ initialSearch }) {
                 <div className="flex items-baseline justify-between gap-2 text-[#526575]"><span>Cọc tối thiểu (30%):</span><strong className="text-[18px] leading-4.5 text-[#0D8BEA]">{formatPrice(Math.round(total * 0.3))}</strong></div>
                 <p className="pt-1 text-[12px] leading-normal text-[#526575]">* Chưa bao gồm phụ thu 25% khách thứ 3 hoặc hệ số 1.5 khách nước ngoài (nếu có).</p>
               </div>
-              <button type="button" disabled={!capacityAvailable} onClick={continueBooking} className="mt-4 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D8BEA] px-4 py-3 text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_4px_6px_-2px_rgba(0,0,0,0.10)] hover:bg-[#0878CC] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#94A3B8]">
+              <button type="button" disabled={!capacityAvailable || isLoading || isSearchDirty} onClick={continueBooking} className="mt-4 inline-flex h-11 cursor-pointer w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D8BEA] px-4 py-3 text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_4px_6px_-2px_rgba(0,0,0,0.10)] hover:bg-[#0878CC] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#94A3B8]">
                 Tiếp tục đặt phòng <FiArrowRight aria-hidden="true" className="h-4 w-4" />
               </button>
             </section>
@@ -898,7 +1092,7 @@ function RoomSearchResults({ initialSearch }) {
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
               <div className="flex flex-col justify-between gap-3 border-b border-[#DCECF8] pb-4.25 sm:flex-row sm:items-start">
                 <div>
-                  <h2 id="room-detail-title" className="text-[24px] leading-normal tracking-normal font-bold text-[#075A9C]">{detailRoom.name} — Hạng {detailRoom.id === 'B' ? 'Cao Cấp' : detailRoom.id === 'A' ? 'Tiêu chuẩn' : 'Thượng hạng'}</h2>
+                  <h2 id="room-detail-title" className="text-[24px] leading-normal tracking-normal font-bold text-[#075A9C]">{detailRoom.name} — Hạng {detailRoom.rank}</h2>
                   <p className="mt-1 text-[14px] leading-normal tracking-normal font-normal text-[#526575]">Vị trí: Tầng 2 &amp; Tầng 3</p>
                 </div>
                 <p className="shrink-0 text-left text-[24px] leading-normal font-bold text-[#0D8BEA] sm:text-right">{formatPrice(detailRoom.price)}<span className="block text-[12px] leading-normal font-normal text-[#526575]">/ đêm (chưa gồm thuế &amp; phụ thu)</span></p>
@@ -908,7 +1102,7 @@ function RoomSearchResults({ initialSearch }) {
                   ['Giường ngủ', detailRoom.id === 'B' ? '1 Giường King' : detailRoom.id === 'A' ? '1 Giường Queen' : '1 Giường King'],
                   ['Hướng nhìn', detailRoom.view],
                   ['Diện tích', detailRoom.area],
-                  ['Sức chứa', 'Tối đa 3 khách'],
+                  ['Sức chứa', `Tối đa ${detailRoom.maxGuests} khách`],
                 ].map(([label, value], index) => (
                   <div key={label} className="flex items-start gap-3 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-3.25 py-4.25">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[#0D8BEA]">
@@ -929,6 +1123,7 @@ function RoomSearchResults({ initialSearch }) {
                 <p className="text-sm leading-5 text-[#526575]">{detailRoom.id === 'B'
                   ? 'Phòng cao cấp rộng rãi với không gian thoáng đãng, sàn lát gỗ sồi cao cấp cùng cửa sổ vòm lớn đón trọn tầm nhìn thành phố biển. Được thiết kế tối ưu hóa cho cả khách công tác lẫn gia đình nghỉ dưỡng ngắn ngày.'
                   : detailRoom.description}</p>
+                {/* Static UI - DB không lưu */}
                 <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {['Wi-Fi tốc độ cao', 'Điều hòa 2 chiều', 'Bàn làm việc gỗ', 'Smart TV 50 inch', 'Minibar & Ấm siêu tốc', 'Phòng tắm vòi sen đứng'].map((amenity) => (
                     <li key={amenity} className="flex items-center gap-2 text-xs leading-5 text-[#526575]"><FiCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-[#2E8B57]" />{amenity}</li>
@@ -936,24 +1131,25 @@ function RoomSearchResults({ initialSearch }) {
                 </ul>
               </section>
               <div className="rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-3.75 text-xs leading-5 text-[#526575]">
-                <strong className="text-[#075A9C]">Quy định lưu trú:</strong>{' '}<span className="text-[#526575]">Đơn giá áp dụng cho 2 khách tiêu chuẩn. Tối đa 3 khách/phòng (khách thứ 3 phụ thu 25%). Phòng có khách nước ngoài nhân hệ số 1.5.</span>
+                <strong className="text-[#075A9C]">Quy định lưu trú:</strong>{' '}<span className="text-[#526575]">Đơn giá áp dụng cho {detailRoom.standardGuests} khách tiêu chuẩn. Tối đa {detailRoom.maxGuests} khách/phòng (khách thứ 3 phụ thu 25%). Phòng có khách nước ngoài nhân hệ số 1.5.</span>
               </div>
             </div>
             <footer className="flex shrink-0 flex-col items-stretch justify-between gap-4 border-t border-[#DCECF8] bg-[#F8FAFC] px-6 py-4 sm:flex-row sm:items-center">
               <div>
                 <p className="mb-2 text-xs font-semibold text-[#526575]">Chọn nhanh phòng trống:</p>
                 <div className="flex gap-2">
-                  {detailRoom.roomNumbers.length ? detailRoom.roomNumbers.map((number) => {
-                    const isSelected = selectedRooms.some((room) => room.number === number);
+                  {detailRoom.roomNumbers.length ? detailRoom.roomNumbers.map((availableRoom) => {
+                    const number = String(availableRoom.RoomNumber);
+                    const isSelected = selectedRooms.some((room) => room.roomId === availableRoom.RoomID);
                     return (
-                      <button key={number} type="button" aria-pressed={isSelected} onClick={() => toggleRoom(detailRoom, number)} className={`rounded-lg border px-3.25 py-1.75 text-xs ${isSelected ? 'border-[#0D8BEA] bg-[#0D8BEA] font-bold text-white shadow-[0_2px_2px_rgba(13,139,234,0.15)]' : 'border-[#CBD5E1] bg-white font-semibold text-[#334155]'}`}>
+                      <button key={availableRoom.RoomID} type="button" aria-pressed={isSelected} onClick={() => toggleRoom(detailRoom, availableRoom)} className={`rounded-lg border px-3.25 py-1.75 text-xs ${isSelected ? 'border-[#0D8BEA] bg-[#0D8BEA] font-bold text-white shadow-[0_2px_2px_rgba(13,139,234,0.15)]' : 'border-[#CBD5E1] bg-white font-semibold text-[#334155]'}`}>
                         {isSelected ? '✓ ' : ''}{number}
                       </button>
                     );
                   }) : <span className="text-[12px] leading-normal text-[#526575]">Không còn phòng trống</span>}
                 </div>
               </div>
-              <button type="button" onClick={() => setDetailRoom(null)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-5 py-2 text-sm font-bold text-white hover:bg-[#0878CC]">
+              <button type="button" onClick={() => setDetailRoom(null)} className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-5 py-2 text-sm font-bold text-white hover:bg-[#0878CC]">
                 Xác nhận chọn phòng <FiArrowRight aria-hidden="true" className="h-4 w-4" />
               </button>
             </footer>
@@ -966,11 +1162,12 @@ function RoomSearchResults({ initialSearch }) {
 
 function RoomSearchPage() {
   const location = useLocation();
+  const initialSearch = useMemo(
+    () => readSearch(location.search),
+    [location.search],
+  );
   return (
-    <RoomSearchResults
-      key={location.search}
-      initialSearch={readSearch(location.search)}
-    />
+    <RoomSearchResults key={location.search} initialSearch={initialSearch} />
   );
 }
 
