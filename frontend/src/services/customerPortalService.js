@@ -5,6 +5,14 @@ export const getAuthConfig = () => {
   return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 };
 
+const getRequiredAuthConfig = () => {
+  const token = localStorage.getItem('accessToken') || localStorage.getItem('token');
+  if (!token) {
+    throw new Error('Vui lòng đăng nhập để tiếp tục.');
+  }
+  return { headers: { Authorization: `Bearer ${token}` } };
+};
+
 const getResponseData = (response) => {
   if (!response.data?.success) {
     throw new Error(response.data?.message || 'Không thể tải dữ liệu.');
@@ -104,4 +112,24 @@ export async function getBookingSettings() {
 export async function createOnlineBooking(payload) {
   const response = await apiClient.post('/bookings/online', payload, getAuthConfig());
   return response.data.data;
+}
+
+export async function getMyBookings() {
+  const bookings = getResponseData(await apiClient.get('/bookings/my', getRequiredAuthConfig()));
+  if (!Array.isArray(bookings)) {
+    throw new Error('Dữ liệu danh sách đặt phòng không hợp lệ.');
+  }
+  return bookings;
+}
+
+export async function getBookingDetail(bookingId) {
+  return getResponseData(
+    await apiClient.get(`/bookings/${bookingId}`, getRequiredAuthConfig()),
+  );
+}
+
+export async function cancelMyBooking(bookingId) {
+  return getResponseData(
+    await apiClient.patch(`/bookings/${bookingId}/cancel`, {}, getRequiredAuthConfig()),
+  );
 }

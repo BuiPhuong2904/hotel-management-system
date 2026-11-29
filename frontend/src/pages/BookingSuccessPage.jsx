@@ -44,6 +44,7 @@ const bookingStatusLabel = (status) => ({
   Pending: 'Chờ xác nhận',
   Confirmed: 'Đã xác nhận',
   CheckedIn: 'Đang lưu trú',
+  Completed: 'Hoàn thành',
   CheckedOut: 'Đã trả phòng',
   Cancelled: 'Đã hủy',
 }[status] || status || 'Không xác định');

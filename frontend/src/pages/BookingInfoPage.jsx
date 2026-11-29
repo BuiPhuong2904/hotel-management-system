@@ -167,7 +167,7 @@ function BookingInfoPage() {
   const deposit = Math.ceil(round2(baseTotal * rates.minDepositRate));
   const remaining = total - deposit;
   const totalGuests = rooms.reduce((sum, room) => sum + Number(room.guestCount), 0);
-  const customerName = customer?.name || customer?.fullName || customer?.username || 'Nguyễn Minh Anh';
+  const customerName = customer?.name || customer?.fullName || customer?.username || 'Khách hàng';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
   const updateRoom = (index, update) => {

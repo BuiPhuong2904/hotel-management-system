@@ -21,87 +21,28 @@ import {
 import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import {
+  cancelMyBooking,
+  getBookingDetail,
+  getMyBookings,
+} from '../services/customerPortalService';
 
-const sampleBookings = [
-  {
-    bookingCode: 'BK-2026-9821',
-    status: 'Đã xác nhận',
-    paymentStatus: '✓ Đã cọc 30%',
-    dateText: '25/10/2026 (14:00) - 27/10/2026 (12:00)',
-    nights: 2,
-    guests: 4,
-    promotionCode: 'SUMMER2026',
-    extraText: null,
-    roomTotal: 810000,
-    total: 729000,
-    deposit: 218700,
-    remaining: 510300,
-    contact: { name: 'Nguyễn Minh Anh', phone: '0912 839 221', email: 'minhanh.nguyen@email.com' },
-    rooms: [
-      { number: 'P101', typeName: 'Phòng loại A (Tiêu chuẩn)', guests: 2, guestType: 'Nội địa', amount: 300000 },
-      { number: 'P201', typeName: 'Phòng loại B (Nâng cao)', guests: 2, guestType: 'Có khách nước ngoài ×1.5', amount: 510000 },
-    ],
-  },
-  {
-    bookingCode: 'BK-2026-7734',
-    status: 'Chờ thanh toán cọc',
-    paymentStatus: null,
-    dateText: '02/11/2026 - 05/11/2026',
-    nights: 3,
-    guests: 3,
-    promotionCode: null,
-    extraText: '+25% phụ thu',
-    roomTotal: 750000,
-    total: 750000,
-    deposit: 225000,
-    remaining: 525000,
-    contact: { name: 'Nguyễn Minh Anh', phone: '0912 839 221', email: 'minhanh.nguyen@email.com' },
-    rooms: [
-      { number: 'P102', typeName: 'Phòng loại A (Tiêu chuẩn)', guests: 2, guestType: 'Nội địa', amount: 450000 },
-      { number: 'P301', typeName: 'Phòng loại C (Phòng gia đình)', guests: 1, guestType: 'Nội địa', amount: 300000 },
-    ],
-  },
-  {
-    bookingCode: 'BK-2026-6190',
-    status: 'Đang lưu trú',
-    paymentStatus: null,
-    dateText: '17/11/2026 - 19/11/2026',
-    nights: 2,
-    guests: 2,
-    promotionCode: null,
-    extraText: 'Đã phát sinh 2 dịch vụ',
-    roomTotal: 300000,
-    total: 500000,
-    deposit: 300000,
-    remaining: 200000,
-    contact: { name: 'Nguyễn Minh Anh', phone: '0912 839 221', email: 'minhanh.nguyen@email.com' },
-    rooms: [
-      { number: 'P103', typeName: 'Phòng loại A (Tiêu chuẩn)', guests: 2, guestType: 'Nội địa', amount: 300000 },
-    ],
-    services: [
-      { name: 'Ăn sáng phòng', amount: 120000 },
-      { name: 'Giặt là', amount: 80000 },
-    ],
-  },
-  {
-    bookingCode: 'BK-2026-4512',
-    status: 'Đã hoàn tất',
-    paymentStatus: '✓ Đã thanh toán đủ',
-    dateText: '15/09/2026 - 17/09/2026',
-    nights: 2,
-    guests: 2,
-    promotionCode: null,
-    extraText: null,
-    roomTotal: 490000,
-    total: 490000,
-    deposit: 490000,
-    remaining: 0,
-    contact: { name: 'Nguyễn Minh Anh', phone: '0912 839 221', email: 'minhanh.nguyen@email.com' },
-    rooms: [
-      { number: 'P104', typeName: 'Phòng loại A (Tiêu chuẩn)', guests: 2, guestType: 'Nội địa', amount: 490000 },
-    ],
-  },
+const bookingStatuses = [
+  { value: 'Pending', label: 'Chờ xác nhận' },
+  { value: 'Confirmed', label: 'Đã xác nhận' },
+  { value: 'CheckedIn', label: 'Đang lưu trú' },
+  { value: 'Completed', label: 'Hoàn thành' },
+  { value: 'Cancelled', label: 'Đã hủy' },
 ];
+
+const statusLabels = Object.fromEntries(bookingStatuses.map(({ value, label }) => [value, label]));
+const statusStyles = {
+  Pending: 'bg-[#FFFBEB] text-[#D97706]',
+  Confirmed: 'bg-[#ECFDF5] text-[#2E8B57]',
+  CheckedIn: 'border border-[#DCECF8] bg-[#F7FBFF] text-[#0D8BEA]',
+  Completed: 'bg-[rgba(200,220,239,0.4)] text-[#526575]',
+  Cancelled: 'border border-[#FECACA] bg-[#FEF2F2] text-[#D9534F]',
+};
 
 function getCustomer() {
   for (const key of ['customerUser', 'user']) {
@@ -117,48 +58,101 @@ function getCustomer() {
   return null;
 }
 
-function readBookings() {
-  let stored = [];
-  try {
-    const value = JSON.parse(localStorage.getItem('customerBookings') || '[]');
-    if (Array.isArray(value)) stored = value;
-  } catch (error) {
-    console.error('Không thể đọc danh sách customerBookings.', error);
-  }
+const formatPrice = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
+const formatBookingCode = (bookingId) => (
+  bookingId === undefined || bookingId === null
+    ? '—'
+    : `BK-${String(bookingId).padStart(6, '0')}`
+);
 
-  const storedByCode = new Map(
-    stored
-      .map((item) => [item.bookingCode || item.code, item])
-      .filter(([code]) => Boolean(code)),
-  );
+const formatBookingDate = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(value || ''));
+  if (!match) return '—';
+  const [, year, month, day, hour, minute] = match;
+  return `${day}/${month}/${year}${hour ? ` (${hour}:${minute})` : ''}`;
+};
 
-  const samples = sampleBookings.map((sample) => {
-    const saved = storedByCode.get(sample.bookingCode);
-    return saved ? { ...sample, ...saved, bookingCode: sample.bookingCode } : sample;
-  });
-  const knownCodes = new Set(sampleBookings.map((item) => item.bookingCode));
-  const newBookings = stored
-    .map((item) => ({ ...item, bookingCode: item.bookingCode || item.code }))
-    .filter((item) => item.bookingCode && !knownCodes.has(item.bookingCode));
+const getNights = (checkIn, checkOut) => {
+  const start = Date.parse(`${String(checkIn || '').slice(0, 10)}T00:00:00Z`);
+  const end = Date.parse(`${String(checkOut || '').slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(start) && Number.isFinite(end) && end > start
+    ? Math.round((end - start) / 86400000)
+    : 0;
+};
 
-  return [...newBookings, ...samples];
-}
-
-const formatPrice = (amount) => `${Number(amount).toLocaleString('vi-VN')} đ`;
+const canCancelBooking = (booking) => {
+  const checkIn = new Date(String(booking.ExpectedCheckIn || '').replace(' ', 'T'));
+  return ['Pending', 'Confirmed'].includes(booking.Status)
+    && !Number.isNaN(checkIn.getTime())
+    && new Date() < checkIn;
+};
 
 function MyBookingsPage() {
   const navigate = useNavigate();
   const [customer, setCustomer] = useState(getCustomer);
-  const [bookings, setBookings] = useState(readBookings);
-  const [expandedId, setExpandedId] = useState('BK-2026-9821');
+  const [bookings, setBookings] = useState([]);
+  const [expandedId, setExpandedId] = useState(null);
+  const [bookingDetails, setBookingDetails] = useState({});
+  const [detailLoadingIds, setDetailLoadingIds] = useState(() => new Set());
+  const [detailErrors, setDetailErrors] = useState({});
+  const [cancellingId, setCancellingId] = useState(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const accountRef = useRef(null);
+  const detailRequestsRef = useRef(new Set());
+  const cancellingRef = useRef(null);
 
-  const customerName = customer?.name || customer?.fullName || customer?.username || 'Nguyễn Minh Anh';
+  const customerName = customer?.name || customer?.FullName || customer?.fullName
+    || customer?.Username || customer?.username || 'Khách hàng';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
+
+  useEffect(() => {
+    let active = true;
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('token');
+    if (!token) {
+      setAuthRequired(true);
+      setBookings([]);
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setAuthRequired(false);
+    setError('');
+    setLoading(true);
+    getMyBookings()
+      .then((items) => {
+        if (active) setBookings(items);
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        const status = requestError.response?.status;
+        if (status === 401 || status === 403) {
+          setAuthRequired(true);
+          setBookings([]);
+          return;
+        }
+        setError(
+          requestError.response?.data?.message
+            || requestError.message
+            || 'Không thể tải lịch sử đặt phòng. Vui lòng thử lại.',
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadAttempt]);
 
   useEffect(() => {
     const handleOutside = (event) => {
@@ -191,19 +185,42 @@ function MyBookingsPage() {
   const filteredBookings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
     return bookings.filter((booking) => {
-      const roomText = (booking.rooms || []).map((room) => `${room.number || ''} ${room.typeName || ''}`).join(' ');
-      const matchesSearch = !query || [booking.bookingCode, booking.code, roomText]
+      const rooms = bookingDetails[booking.BookingID]?.Rooms || [];
+      const roomText = rooms.map((room) => `${room.RoomNumber || ''} ${room.TypeName || ''}`).join(' ');
+      const matchesSearch = !query || [
+        formatBookingCode(booking.BookingID),
+        booking.GuestName,
+        roomText,
+      ]
         .some((value) => String(value || '').toLocaleLowerCase('vi').includes(query));
-      const matchesStatus = statusFilter === 'Tất cả' || booking.status === statusFilter;
+      const matchesStatus = statusFilter === 'Tất cả' || booking.Status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [bookings, search, statusFilter]);
+  }, [bookingDetails, bookings, search, statusFilter]);
 
   const kpis = useMemo(() => [
     { title: 'TẤT CẢ ĐẶT PHÒNG', value: bookings.length, unit: 'phiếu', note: 'Hồ sơ tài khoản', color: '#075A9C' },
-    { title: 'ĐÃ XÁC NHẬN / SẮP ĐẾN', value: bookings.filter((item) => item.status === 'Đã xác nhận').length, unit: 'phiếu', note: 'Đã hoàn tất đặt cọc 30%', color: '#2E8B57' },
-    { title: 'ĐANG LƯU TRÚ', value: bookings.filter((item) => item.status === 'Đang lưu trú').length, unit: 'phiếu', note: 'Đã nhận phòng tại quầy', color: '#0D8BEA' },
-    { title: 'CHỜ CỌC & HOÀN TẤT', value: bookings.filter((item) => ['Chờ thanh toán cọc', 'Đã hoàn tất'].includes(item.status)).length, unit: 'phiếu', note: '1 chờ cọc • 1 đã hoàn tất', color: '#D97706' },
+    {
+      title: 'CHỜ XÁC NHẬN / ĐÃ XÁC NHẬN',
+      value: bookings.filter((item) => ['Pending', 'Confirmed'].includes(item.Status)).length,
+      unit: 'phiếu',
+      note: 'Đơn đang chờ hoặc đã được xác nhận',
+      color: '#2E8B57',
+    },
+    {
+      title: 'HOÀN THÀNH',
+      value: bookings.filter((item) => item.Status === 'Completed').length,
+      unit: 'phiếu',
+      note: 'Đã hoàn tất lưu trú',
+      color: '#0D8BEA',
+    },
+    {
+      title: 'ĐÃ HỦY',
+      value: bookings.filter((item) => item.Status === 'Cancelled').length,
+      unit: 'phiếu',
+      note: 'Đơn đặt phòng đã hủy',
+      color: '#D97706',
+    },
   ], [bookings]);
 
   const resetFilters = () => {
@@ -211,22 +228,81 @@ function MyBookingsPage() {
     setStatusFilter('Tất cả');
   };
 
-  const persistBookings = (next) => {
-    setBookings(next);
+  const toggleBookingDetails = async (bookingId, retry = false) => {
+    if (expandedId === bookingId && !retry) {
+      setExpandedId(null);
+      return;
+    }
+
+    setExpandedId(bookingId);
+    if (bookingDetails[bookingId] || detailRequestsRef.current.has(bookingId)) return;
+
+    detailRequestsRef.current.add(bookingId);
+    setDetailLoadingIds((current) => new Set(current).add(bookingId));
+    setDetailErrors((current) => {
+      const next = { ...current };
+      delete next[bookingId];
+      return next;
+    });
     try {
-      localStorage.setItem('customerBookings', JSON.stringify(next));
-    } catch (error) {
-      console.error('Không thể lưu danh sách đặt phòng.', error);
+      const detail = await getBookingDetail(bookingId);
+      setBookingDetails((current) => ({ ...current, [bookingId]: detail }));
+    } catch (detailError) {
+      if ([401, 403].includes(detailError.response?.status)) {
+        setAuthRequired(true);
+        setBookings([]);
+        return;
+      }
+      setDetailErrors((current) => ({
+        ...current,
+        [bookingId]: detailError.response?.data?.message
+          || detailError.message
+          || 'Không thể tải chi tiết đặt phòng.',
+      }));
+    } finally {
+      detailRequestsRef.current.delete(bookingId);
+      setDetailLoadingIds((current) => {
+        const next = new Set(current);
+        next.delete(bookingId);
+        return next;
+      });
     }
   };
 
-  const cancelBooking = (booking) => {
-    if (!window.confirm(`Xác nhận hủy đặt phòng ${booking.bookingCode}?`)) return;
-    persistBookings(bookings.map((item) => item.bookingCode === booking.bookingCode
-      ? { ...item, status: 'Đã hủy', paymentStatus: null }
-      : item));
-    setExpandedId(null);
-    setToast({ message: `Đã hủy đặt phòng ${booking.bookingCode}.`, type: 'success' });
+  const cancelBooking = async (booking) => {
+    const bookingId = booking.BookingID;
+    if (cancellingRef.current === bookingId || !canCancelBooking(booking)) return;
+    const bookingCode = formatBookingCode(bookingId);
+    if (!window.confirm(`Xác nhận hủy đặt phòng ${bookingCode}?`)) return;
+
+    cancellingRef.current = bookingId;
+    setCancellingId(bookingId);
+    try {
+      const updatedBooking = await cancelMyBooking(bookingId);
+      setBookings((current) => current.map((item) => (
+        item.BookingID === bookingId
+          ? { ...item, ...updatedBooking, Status: 'Cancelled' }
+          : item
+      )));
+      setBookingDetails((current) => current[bookingId]
+        ? { ...current, [bookingId]: { ...current[bookingId], ...updatedBooking, Status: 'Cancelled' } }
+        : current);
+      setToast({ message: `Đã hủy đặt phòng ${bookingCode}.`, type: 'success' });
+    } catch (cancelError) {
+      if ([401, 403].includes(cancelError.response?.status)) {
+        setAuthRequired(true);
+        setBookings([]);
+      }
+      setToast({
+        message: cancelError.response?.data?.message
+          || cancelError.message
+          || 'Không thể hủy đặt phòng. Vui lòng thử lại.',
+        type: 'error',
+      });
+    } finally {
+      cancellingRef.current = null;
+      setCancellingId(null);
+    }
   };
 
   const printBooking = (bookingCode) => {
@@ -260,70 +336,107 @@ function MyBookingsPage() {
             </p>
           </section>
 
-          <section aria-label="Thống kê đặt phòng" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {kpis.map((kpi) => (
-              <article key={kpi.title} className="rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                <h2 className="text-[18px] leading-normal font-bold" style={{ color: kpi.color }}>{kpi.title}</h2>
-                <div className="mt-2 flex items-end gap-2">
-                  <strong className="text-[24px] leading-normal" style={{ color: kpi.color }}>{String(kpi.value).padStart(2, '0')}</strong>
-                  <span className="pb-0.5 text-[14px] leading-normal text-[#526575]">{kpi.unit}</span>
+          {authRequired ? (
+            <section className="rounded-xl border border-[#DCECF8] bg-white p-8 text-center shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+              <h2 className="text-xl font-bold text-[#075A9C]">Vui lòng đăng nhập</h2>
+              <p className="mt-2 text-sm text-[#526575]">Đăng nhập bằng tài khoản Khách hàng để xem lịch sử đặt phòng.</p>
+              <Link to="/login?redirect=%2Fmy-bookings" className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">
+                Đăng nhập
+              </Link>
+            </section>
+          ) : loading ? (
+            <section role="status" className="rounded-xl border border-[#DCECF8] bg-white p-8 text-center text-sm text-[#526575]">
+              Đang tải lịch sử đặt phòng...
+            </section>
+          ) : error ? (
+            <section role="alert" className="rounded-xl border border-[#FECACA] bg-white p-8 text-center shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+              <p className="text-sm text-[#D9534F]">{error}</p>
+              <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="mt-4 min-h-10 rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">
+                Thử lại
+              </button>
+            </section>
+          ) : bookings.length === 0 ? (
+            <section className="rounded-xl border border-[#DCECF8] bg-white p-8 text-center shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+              <h2 className="text-xl font-bold text-[#075A9C]">Bạn chưa có đơn đặt phòng nào</h2>
+              <p className="mt-2 text-sm text-[#526575]">Hãy khám phá các phòng nghỉ để bắt đầu kỳ nghỉ của bạn.</p>
+              <Link to="/rooms" className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">
+                Đặt phòng
+              </Link>
+            </section>
+          ) : (
+            <>
+              <section aria-label="Thống kê đặt phòng" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {kpis.map((kpi) => (
+                  <article key={kpi.title} className="rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                    <h2 className="text-[18px] leading-normal font-bold" style={{ color: kpi.color }}>{kpi.title}</h2>
+                    <div className="mt-2 flex items-end gap-2">
+                      <strong className="text-[24px] leading-normal" style={{ color: kpi.color }}>{String(kpi.value).padStart(2, '0')}</strong>
+                      <span className="pb-0.5 text-[14px] leading-normal text-[#526575]">{kpi.unit}</span>
+                    </div>
+                    <p className="mt-1 text-[14px] leading-normal text-[#526575]">{kpi.note}</p>
+                  </article>
+                ))}
+              </section>
+
+              <section aria-label="Bộ lọc lịch sử đặt phòng" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCECF8] bg-white p-6.25">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <label className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 sm:max-w-133.5">
+                    <FiSearch aria-hidden="true" className="h-4 w-4 shrink-0 text-[#526575]" />
+                    <input
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Tìm theo mã BK-..., tên khách hoặc số phòng..."
+                      className="min-w-0 flex-1 bg-transparent text-[14px] leading-normal outline-none placeholder:text-[#526575]"
+                    />
+                  </label>
+                  <button type="button" aria-label="Làm mới bộ lọc" onClick={resetFilters} className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-[#DCECF8] bg-white text-[#526575]">
+                    <FiRefreshCw aria-hidden="true" className="h-5 w-5" />
+                  </button>
                 </div>
-                <p className="mt-1 text-[14px] leading-normal text-[#526575]">{kpi.note}</p>
-              </article>
-            ))}
-          </section>
+                <div className="flex items-center gap-3">
+                  <label className="relative">
+                    <select
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value)}
+                      aria-label="Lọc trạng thái đặt phòng"
+                      className="min-h-12 appearance-none rounded-lg border border-[#DCECF8] bg-white py-3 pl-3 pr-9 text-[14px] leading-normal text-[#526575] outline-none"
+                    >
+                      <option value="Tất cả">Trạng thái: Tất cả</option>
+                      {bookingStatuses.map(({ value, label }) => (
+                        <option key={value} value={value}>Trạng thái: {label}</option>
+                      ))}
+                    </select>
+                    <FiChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                  </label>
+                  <button type="button" onClick={() => navigate('/rooms')} className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-[14px] leading-normal font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                    <span className="text-lg" aria-hidden="true">+</span> Đặt thêm phòng
+                  </button>
+                </div>
+              </section>
 
-          <section aria-label="Bộ lọc lịch sử đặt phòng" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCECF8] bg-white p-6.25">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <label className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 sm:max-w-133.5">
-                <FiSearch aria-hidden="true" className="h-4 w-4 shrink-0 text-[#526575]" />
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Tìm theo mã đặt phòng (BK-...) hoặc số phòng, loại phòng..."
-                  className="min-w-0 flex-1 bg-transparent text-[14px] leading-normal outline-none placeholder:text-[#526575]"
-                />
-              </label>
-              <button type="button" aria-label="Làm mới bộ lọc" onClick={resetFilters} className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-[#DCECF8] bg-white text-[#526575]">
-                <FiRefreshCw aria-hidden="true" className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="flex items-center gap-3">
-              <label className="relative">
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  aria-label="Lọc trạng thái đặt phòng"
-                  className="min-h-12 appearance-none rounded-lg border border-[#DCECF8] bg-white py-3 pl-3 pr-9 text-[14px] leading-normal text-[#526575] outline-none"
-                >
-                  {['Tất cả', 'Đã xác nhận', 'Chờ thanh toán cọc', 'Đang lưu trú', 'Đã hoàn tất', 'Đã hủy'].map((status) => (
-                    <option key={status} value={status}>Trạng thái: {status}</option>
-                  ))}
-                </select>
-                <FiChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-              </label>
-              <button type="button" onClick={() => navigate('/rooms')} className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-[14px] leading-normal font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                <span className="text-lg" aria-hidden="true">+</span> Đặt thêm phòng
-              </button>
-            </div>
-          </section>
-
-          <section aria-label="Danh sách phiếu đặt phòng" className="flex flex-col gap-4">
-            {filteredBookings.map((booking) => (
-              <BookingCard
-                key={booking.bookingCode}
-                booking={booking}
-                expanded={expandedId === booking.bookingCode}
-                onToggle={() => setExpandedId((current) => current === booking.bookingCode ? null : booking.bookingCode)}
-                onCancel={() => cancelBooking(booking)}
-                onPrint={() => printBooking(booking.bookingCode)}
-                navigate={navigate}
-              />
-            ))}
-            {filteredBookings.length === 0 && (
-              <div className="rounded-xl border border-[#DCECF8] bg-white p-6 text-center text-[14px] text-[#526575]">Không tìm thấy phiếu đặt phòng phù hợp.</div>
-            )}
-          </section>
+              <section aria-label="Danh sách phiếu đặt phòng" className="flex flex-col gap-4">
+                {filteredBookings.map((booking) => (
+                  <BookingCard
+                    key={booking.BookingID}
+                    booking={booking}
+                    detail={bookingDetails[booking.BookingID]}
+                    detailLoading={detailLoadingIds.has(booking.BookingID)}
+                    detailError={detailErrors[booking.BookingID]}
+                    cancelling={cancellingId === booking.BookingID}
+                    expanded={expandedId === booking.BookingID}
+                    onToggle={() => toggleBookingDetails(booking.BookingID)}
+                    onRetryDetail={() => toggleBookingDetails(booking.BookingID, true)}
+                    onCancel={() => cancelBooking(booking)}
+                    onPrint={() => printBooking(formatBookingCode(booking.BookingID))}
+                    navigate={navigate}
+                  />
+                ))}
+                {filteredBookings.length === 0 && (
+                  <div className="rounded-xl border border-[#DCECF8] bg-white p-6 text-center text-[14px] text-[#526575]">Không tìm thấy phiếu đặt phòng phù hợp.</div>
+                )}
+              </section>
+            </>
+          )}
         </div>
       </main>
 
@@ -375,78 +488,54 @@ function CustomerHeader({ customer, customerName, customerInitials, accountMenuO
   );
 }
 
-function BookingCard({ booking, expanded, onToggle, onCancel, onPrint, navigate }) {
-  const statusStyles = {
-    'Đã xác nhận': 'bg-[#ECFDF5] text-[#2E8B57]',
-    'Chờ thanh toán cọc': 'bg-[#FFFBEB] text-[#D97706]',
-    'Đang lưu trú': 'border border-[#DCECF8] bg-[#F7FBFF] text-[#0D8BEA]',
-    'Đã hoàn tất': 'bg-[rgba(200,220,239,0.4)] text-[#526575]',
-    'Đã hủy': 'border border-[#FECACA] bg-[#FEF2F2] text-[#D9534F]',
-  };
-  const rooms = booking.rooms || [
-    { number: 'P101', typeName: 'Phòng loại A (Tiêu chuẩn)', guests: Number(booking.guests || 2), guestType: 'Nội địa', amount: Number(booking.roomTotal || booking.total || 0) },
-  ];
-  const dateText = booking.dateText
-    || (booking.booking?.checkIn && booking.booking?.checkOut ? `${booking.booking.checkIn} - ${booking.booking.checkOut}` : '25/10/2026 - 27/10/2026');
-  const nights = Number(booking.nights || 2);
-  const guests = Number(booking.guests || rooms.reduce((sum, room) => sum + Number(room.guests || 0), 0) || 2);
-  const isPending = booking.status === 'Chờ thanh toán cọc';
-  const isStay = booking.status === 'Đang lưu trú';
-  const isCompleted = booking.status === 'Đã hoàn tất';
-  const canCancel = !['Đã hoàn tất', 'Đã hủy', 'Đang lưu trú'].includes(booking.status);
-
-  let amountLabel = `Tổng hóa đơn: ${formatPrice(booking.total || booking.roomTotal || 0)}`;
-  let amountColor = 'text-[#075A9C]';
-  if (booking.status === 'Đã xác nhận') {
-    amountLabel = `Còn lại tại quầy: ${formatPrice(booking.remaining ?? 510300)}`;
-  } else if (isPending) {
-    amountLabel = `Cần cọc tối thiểu (30%): ${formatPrice(booking.deposit ?? 225000)}`;
-    amountColor = 'text-[#D97706]';
-  } else if (isStay) {
-    amountLabel = `Tạm tính lưu trú: ${formatPrice(booking.total ?? 500000)}`;
-  }
-
-  const detailLabel = isStay
-    ? 'Xem chi tiết & Dịch vụ đã gọi'
-    : expanded ? 'Thu gọn' : 'Xem chi tiết';
+function BookingCard({
+  booking,
+  detail,
+  detailLoading,
+  detailError,
+  cancelling,
+  expanded,
+  onToggle,
+  onRetryDetail,
+  onCancel,
+  onPrint,
+  navigate,
+}) {
+  const rooms = detail?.Rooms || [];
+  const bookingCode = formatBookingCode(booking.BookingID);
+  const statusLabel = statusLabels[booking.Status] || booking.Status || 'Không xác định';
+  const dateText = `${formatBookingDate(booking.ExpectedCheckIn)} - ${formatBookingDate(booking.ExpectedCheckOut)}`;
+  const nights = getNights(booking.ExpectedCheckIn, booking.ExpectedCheckOut);
+  const roomTotal = rooms.reduce((sum, room) => sum + Number(room.SubTotal || 0), 0);
+  const deposit = Number(detail?.Deposit ?? booking.Deposit ?? 0);
+  const canCancel = canCancelBooking(booking);
 
   return (
     <article className={`overflow-hidden rounded-xl border bg-white ${expanded ? 'border-[#0D8BEA] shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]' : 'border-[#DCECF8] shadow-[0_1px_1px_rgba(0,0,0,0.05)]'}`}>
       <header className="flex flex-col items-start justify-between gap-4 p-5 lg:flex-row lg:items-center">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-[12px] leading-normal ${statusStyles[booking.status] || statusStyles['Đã hủy']}`}>{booking.status}</span>
-            {booking.paymentStatus && (
-              <span className="rounded-full bg-[#E8F5FF] px-2.5 py-1 text-[12px] leading-normal text-[#075A9C]">{booking.paymentStatus}</span>
-            )}
+            <span className={`rounded-full px-2.5 py-1 text-[12px] leading-normal ${statusStyles[booking.Status] || statusStyles.Cancelled}`}>{statusLabel}</span>
           </div>
-          <p className="mt-2 text-[18px] leading-normal font-bold text-[#075A9C]">{booking.bookingCode}</p>
+          <p className="mt-2 text-[18px] leading-normal font-bold text-[#075A9C]">{bookingCode}</p>
           <p className="mt-1 text-[14px] leading-normal text-[#526575]">
-            {dateText} | {nights} đêm - {guests} khách
-            {booking.extraText && ` (${booking.extraText})`}
-            {booking.promotionCode && <> | Mã ưu đãi: <span className="text-[#0D8BEA]">{booking.promotionCode}</span></>}
+            {dateText} | {nights} đêm - {Number(booking.RoomCount || 0)} phòng
           </p>
         </div>
         <div className="flex w-full flex-col items-start gap-2 lg:w-auto lg:items-end">
-          {booking.status === 'Đã xác nhận' && (
-            <p className="text-[14px] leading-normal text-[#526575]">Tổng sau giảm: {formatPrice(booking.total || 729000)}</p>
-          )}
-          {isPending && (
-            <p className="text-[14px] leading-normal text-[#526575]">Tổng tiền phòng: {formatPrice(booking.roomTotal || booking.total || 750000)}</p>
-          )}
-          {isStay && (
-            <p className="text-[14px] leading-normal text-[#526575]">Tổng tiền phòng: {formatPrice(booking.roomTotal || 300000)}</p>
-          )}
-          {isCompleted && (
-            <p className="text-[14px] leading-normal text-[#526575]">Đã thanh toán đầy đủ tại quầy</p>
-          )}
-          <p className={`text-[18px] leading-normal font-bold ${amountColor}`}>{amountLabel}</p>
+          <p className="text-[14px] leading-normal text-[#526575]">Người đặt: {booking.GuestName || '—'}</p>
+          <p className="text-[18px] leading-normal font-bold text-[#075A9C]">
+            {booking.Status === 'Pending' ? 'Tiền cọc: ' : 'Tổng dự kiến: '}
+            {formatPrice(booking.Deposit !== undefined && booking.Status === 'Pending'
+              ? booking.Deposit
+              : booking.EstimatedTotal)}
+          </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" onClick={onToggle} className="flex items-center gap-1.5 rounded-lg bg-[#E8F5FF] px-3 py-2 text-[12px] leading-normal text-[#0D8BEA]">
-              {detailLabel}
+              {expanded ? 'Thu gọn' : 'Xem chi tiết'}
               {expanded ? <FiChevronUp aria-hidden="true" className="h-4 w-4" /> : <FiChevronDown aria-hidden="true" className="h-4 w-4" />}
             </button>
-            {isPending && (
+            {booking.Status === 'Pending' && (
               <button type="button" onClick={() => navigate('/booking-confirm')} className="rounded-lg bg-[#0D8BEA] px-3 py-2 text-[12px] leading-normal font-bold text-white">Thanh toán cọc ngay</button>
             )}
           </div>
@@ -455,81 +544,80 @@ function BookingCard({ booking, expanded, onToggle, onCancel, onPrint, navigate 
 
       {expanded && (
         <div className="bg-[#F6F9FF] p-5">
-          <div className="grid gap-5 lg:grid-cols-12">
-            <div className="flex min-w-0 flex-col gap-3 lg:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-3 text-[14px]">
-                <p>Người đại diện: <strong className="font-normal text-[#1E293B]">{booking.contact?.name || 'Nguyễn Minh Anh'}</strong></p>
-                <p>SĐT: <strong className="font-normal text-[#1E293B]">{booking.contact?.phone || '0912 839 221'}</strong></p>
-                <p>Email: <strong className="font-normal text-[#1E293B]">{booking.contact?.email || 'minhanh.nguyen@email.com'}</strong></p>
-              </div>
-
-              <div className="overflow-x-auto rounded-lg border border-[#DCECF8] bg-white">
-                <table className="w-full min-w-190 text-left text-[14px]">
-                  <thead className="bg-[#F7FBFF] text-[12px] font-bold text-[#075A9C]">
-                    <tr>
-                      <th className="px-3 py-3">Số phòng</th>
-                      <th className="px-3 py-3">Hạng phòng</th>
-                      <th className="px-3 py-3">Số lượng khách</th>
-                      <th className="px-3 py-3 text-right">Thành tiền ({nights} đêm)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rooms.map((room) => (
-                      <tr key={room.number} className="border-t border-[#DCECF8] text-[#1E293B]">
-                        <td className="px-3 py-3">{room.number}</td>
-                        <td className="px-3 py-3">{room.typeName}</td>
-                        <td className="px-3 py-3">{room.guests || 2} khách ({room.guestType || 'Nội địa'})</td>
-                        <td className="px-3 py-3 text-right">{formatPrice(room.amount || 0)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {isStay && booking.services?.length > 0 && (
-                <div className="rounded-lg border border-[#DCECF8] bg-white p-3">
-                  <p className="mb-2 text-[14px] font-bold text-[#075A9C]">Dịch vụ đã gọi</p>
-                  {booking.services.map((service) => (
-                    <div key={service.name} className="flex justify-between border-t border-[#DCECF8] py-2 text-[14px]">
-                      <span>{service.name}</span><strong className="text-[#075A9C]">{formatPrice(service.amount)}</strong>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex items-start gap-3 rounded-lg bg-[#E8F5FF] p-3 text-[12px] leading-normal text-[#075A9C]">
-                <FiInfo aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                <p>Vui lòng xuất trình mã <strong>{booking.bookingCode}</strong> và bản gốc CCCD/Passport của các khách lưu trú khi làm thủ tục nhận phòng tại sảnh lễ tân tầng 1.</p>
-              </div>
+          {detailLoading ? (
+            <p role="status" className="rounded-lg border border-[#DCECF8] bg-white p-4 text-sm text-[#526575]">Đang tải chi tiết đặt phòng...</p>
+          ) : detailError ? (
+            <div role="alert" className="rounded-lg border border-[#FECACA] bg-white p-4 text-sm text-[#D9534F]">
+              <p>{detailError}</p>
+              <button type="button" onClick={onRetryDetail} className="mt-3 min-h-9 rounded-lg bg-[#0D8BEA] px-4 font-bold text-white">Thử tải lại</button>
             </div>
-
-            <aside className="lg:col-span-4">
-              <div className="rounded-lg border border-[#DCECF8] bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-                <h2 className="border-b border-[#DCECF8] pb-2 text-[14px] font-bold text-[#075A9C]">Tóm tắt thanh toán</h2>
-                <div className="mt-2 space-y-2 text-[14px] text-[#526575]">
-                  <div className="flex justify-between gap-3"><span>Tiền phòng ({rooms.length} phòng)</span><span>{formatPrice(booking.roomTotal || booking.total || 0)}</span></div>
-                  {booking.promotionCode && (
-                    <div className="flex justify-between gap-3 text-[#0D8BEA]"><span>Ưu đãi {booking.promotionCode} (-10%)</span><span>-81.000 đ</span></div>
-                  )}
-                  <div className="flex justify-between gap-3 border-t border-[#DCECF8] pt-2 text-[16px] font-semibold text-[#1E293B]"><span>Tổng cộng</span><span>{formatPrice(booking.total || 0)}</span></div>
-                  {booking.deposit > 0 && booking.status !== 'Đã hoàn tất' && (
-                    <div className="flex justify-between gap-3 rounded-lg bg-[#ECFDF5] p-2.5 text-[14px] font-semibold text-[#2E8B57]"><span>{booking.status === 'Đã xác nhận' ? 'Đã cọc 30% (VietQR)' : 'Tạm thanh toán'}</span><span>{formatPrice(booking.deposit)}</span></div>
-                  )}
-                  {booking.remaining !== undefined && (
-                    <div className="flex justify-between gap-3 text-[16px] font-semibold text-[#075A9C]"><span>Còn lại tại quầy</span><span>{formatPrice(booking.remaining)}</span></div>
-                  )}
+          ) : detail ? (
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="flex min-w-0 flex-col gap-3 lg:col-span-8">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-3 text-[14px]">
+                  <p>Người đại diện: <strong className="font-normal text-[#1E293B]">{detail.GuestName || '—'}</strong></p>
+                  <p>SĐT: <strong className="font-normal text-[#1E293B]">{detail.GuestPhone || '—'}</strong></p>
                 </div>
-                <div className="mt-3 flex flex-col gap-1">
-                  <button type="button" onClick={() => onPrint()} className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-[14px] font-bold text-[#0D8BEA]">
-                    <FiPrinter aria-hidden="true" className="h-4 w-4" /> In phiếu PDF
-                  </button>
-                  {canCancel && (
-                    <button type="button" onClick={onCancel} className="min-h-10 rounded-lg px-3 text-[14px] font-bold text-[#D9534F]">Hủy đặt phòng này</button>
-                  )}
+
+                <div className="overflow-x-auto rounded-lg border border-[#DCECF8] bg-white">
+                  <table className="w-full min-w-190 text-left text-[14px]">
+                    <thead className="bg-[#F7FBFF] text-[12px] font-bold text-[#075A9C]">
+                      <tr>
+                        <th className="px-3 py-3">Số phòng</th>
+                        <th className="px-3 py-3">Hạng phòng</th>
+                        <th className="px-3 py-3">Số lượng khách</th>
+                        <th className="px-3 py-3 text-right">Thành tiền ({nights} đêm)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rooms.map((room) => (
+                        <tr key={room.DetailID} className="border-t border-[#DCECF8] text-[#1E293B]">
+                          <td className="px-3 py-3">{room.RoomNumber || '—'}</td>
+                          <td className="px-3 py-3">{room.TypeName || '—'}</td>
+                          <td className="px-3 py-3">{Number(room.GuestCount || 0)} khách</td>
+                          <td className="px-3 py-3 text-right">{formatPrice(room.SubTotal)}</td>
+                        </tr>
+                      ))}
+                      {rooms.length === 0 && (
+                        <tr><td colSpan="4" className="px-3 py-4 text-center text-[#526575]">Đơn chưa có thông tin phòng.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="rounded-lg border border-[#DCECF8] bg-white p-3 text-[14px]">
+                  <p className="font-bold text-[#075A9C]">Ghi chú</p>
+                  <p className="mt-1 whitespace-pre-wrap text-[#526575]">{detail.Note || 'Không có ghi chú.'}</p>
+                </div>
+
+                <div className="flex items-start gap-3 rounded-lg bg-[#E8F5FF] p-3 text-[12px] leading-normal text-[#075A9C]">
+                  <FiInfo aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>Vui lòng xuất trình mã <strong>{bookingCode}</strong> và bản gốc CCCD/Passport của các khách lưu trú khi làm thủ tục nhận phòng tại sảnh lễ tân tầng 1.</p>
                 </div>
               </div>
-            </aside>
-          </div>
+
+              <aside className="lg:col-span-4">
+                <div className="rounded-lg border border-[#DCECF8] bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+                  <h2 className="border-b border-[#DCECF8] pb-2 text-[14px] font-bold text-[#075A9C]">Tóm tắt thanh toán</h2>
+                  <div className="mt-2 space-y-2 text-[14px] text-[#526575]">
+                    <div className="flex justify-between gap-3"><span>Tiền phòng ({rooms.length} phòng)</span><span>{formatPrice(roomTotal)}</span></div>
+                    <div className="flex justify-between gap-3 border-t border-[#DCECF8] pt-2 text-[16px] font-semibold text-[#1E293B]"><span>Tổng dự kiến</span><span>{formatPrice(booking.EstimatedTotal ?? roomTotal)}</span></div>
+                    <div className="flex justify-between gap-3 rounded-lg bg-[#ECFDF5] p-2.5 text-[14px] font-semibold text-[#2E8B57]"><span>Tiền cọc</span><span>{formatPrice(deposit)}</span></div>
+                  </div>
+                  <div className="mt-3 flex flex-col gap-1">
+                    <button type="button" onClick={onPrint} className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-[14px] font-bold text-[#0D8BEA]">
+                      <FiPrinter aria-hidden="true" className="h-4 w-4" /> In phiếu PDF
+                    </button>
+                    {canCancel && (
+                      <button type="button" onClick={onCancel} disabled={cancelling} className="min-h-10 rounded-lg px-3 text-[14px] font-bold text-[#D9534F] disabled:opacity-50">
+                        {cancelling ? 'Đang hủy...' : 'Hủy đặt phòng'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </aside>
+            </div>
+          ) : null}
         </div>
       )}
     </article>

@@ -343,7 +343,7 @@ function BookingConfirmPage() {
                           </td>
                           <td className="px-3.5 py-5">
                             <strong className="block text-[14px] text-[#1E293B]">{Number(room.guestCount)} khách</strong>
-                            <span className="text-[12px] leading-normal text-[#526575]">{room.hasForeigner ? '2 người, khách nước ngoài' : 'Nguyễn Minh Anh, Trần Thị Mai'}</span>
+                            <span className="text-[12px] leading-normal text-[#526575]">{room.hasForeigner ? '2 người, khách nước ngoài' : 'Khách hàng'}</span>
                           </td>
                           <td className="px-3.5 py-5 text-right">
                             <strong className="block text-[14px] text-[#075A9C]">{formatPrice(roomSubtotals[index])}</strong>
