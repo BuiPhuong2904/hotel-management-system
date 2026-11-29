@@ -97,10 +97,15 @@ function LoginPage() {
 
     sessionStorage.removeItem('roomToken');
     sessionStorage.removeItem('roomRole');
-    if (searchParams.get('redirect') === '/room-management') {
+    const destination = searchParams.get('redirect');
+    if (['/promotions', '/room-management'].includes(destination)) {
       try {
         const { data } = await apiClient.post('/auth/login', { Username: username.trim(), Password: password });
         const { user, token } = data.data;
+        if (destination === '/promotions' && user.Role !== 'Admin') {
+          notify('Cần tài khoản Admin để xem danh sách khuyến mãi.', 'error');
+          return;
+        }
         if (!['Admin', 'Staff'].includes(user.Role)) {
           notify('Cần tài khoản quản trị hoặc lễ tân để quản lý phòng.', 'error');
           return;
@@ -108,7 +113,7 @@ function LoginPage() {
         sessionStorage.setItem('roomToken', token);
         sessionStorage.setItem('roomRole', user.Role);
         localStorage.setItem('user', JSON.stringify({ role: 'staff', name: user.FullName }));
-        navigate('/room-management');
+        navigate(destination);
       } catch (error) {
         notify(error.response?.data?.message || 'Không thể đăng nhập.', 'error');
       }
