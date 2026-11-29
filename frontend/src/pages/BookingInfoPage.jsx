@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FiArrowLeft,
   FiArrowRight,
-  FiCheck,
   FiChevronDown,
   FiEdit3,
   FiFacebook,
@@ -24,18 +23,20 @@ import {
 import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import {
+  formatDateForApi,
+  getBookingSettings,
+  parseUiDate,
+} from '../services/customerPortalService';
 
 const formatPrice = (price) => `${Number(price).toLocaleString('vi-VN')} đ`;
-
-const defaultBooking = {
-  rooms: [
-    { number: 'P101', typeId: 'A', typeName: 'Phòng loại A (Tiêu chuẩn)', price: 150000, guests: 2, hasForeigner: false },
-    { number: 'P201', typeId: 'B', typeName: 'Phòng loại B (Nâng cao)', price: 170000, guests: 2, hasForeigner: true },
-  ],
-  checkIn: '25/10/2026',
-  checkOut: '27/10/2026',
-  guests: 4,
+const PHONE_PATTERN = /^\+?\d{9,15}$/;
+const DEFAULT_RATES = {
+  surchargeThirdGuestRate: 0.25,
+  foreignerCoefficient: 1.5,
+  minDepositRate: 0.3,
 };
+const round2 = (value) => Math.round(value * 100) / 100;
 
 const policies = [
   'Quy chế lưu trú khách sạn',
@@ -46,23 +47,40 @@ const policies = [
 
 function readPendingBooking() {
   const savedBooking = sessionStorage.getItem('pendingBooking');
-  if (!savedBooking) return defaultBooking;
+  if (!savedBooking) return null;
   try {
     const booking = JSON.parse(savedBooking);
-    if (!Array.isArray(booking.rooms) || booking.rooms.length === 0) return defaultBooking;
+    const checkIn = parseUiDate(booking?.checkIn);
+    const checkOut = parseUiDate(booking?.checkOut);
+    if (
+      !Array.isArray(booking?.rooms) ||
+      booking.rooms.length === 0 ||
+      booking.rooms.some((room) =>
+        !Number.isInteger(Number(room?.roomId)) ||
+        Number(room.roomId) < 1 ||
+        !Number.isFinite(Number(room.price)) ||
+        Number(room.price) <= 0
+      ) ||
+      !checkIn ||
+      !checkOut ||
+      checkOut <= checkIn
+    ) return null;
     return {
       ...booking,
       rooms: booking.rooms.map((room) => ({
         ...room,
-        guests: Number(room.guests || 2),
+        roomId: Number(room.roomId),
+        guestCount: Number(room.guestCount || room.guests || room.standardGuests || 1),
         hasForeigner: Boolean(room.hasForeigner),
-        price: Number(room.price || (room.typeId === 'A' ? 150000 : room.typeId === 'B' ? 170000 : 200000)),
-        typeName: room.typeName || (room.typeId === 'A' ? 'Phòng loại A (Tiêu chuẩn)' : room.typeId === 'B' ? 'Phòng loại B (Nâng cao)' : 'Phòng loại C (Thương gia)'),
+        price: Number(room.price),
+        standardGuests: Math.max(1, Number(room.standardGuests) || 1),
+        maxGuests: Math.max(1, Number(room.maxGuests) || 3),
+        typeName: room.typeName || 'Hạng phòng',
       })),
     };
   } catch (error) {
     console.error('Không thể đọc thông tin đặt phòng đã lưu.', error);
-    return defaultBooking;
+    return null;
   }
 }
 
@@ -83,48 +101,72 @@ function getCustomer() {
 function getInitialContact() {
   const customer = getCustomer();
   return {
-    name: customer?.fullName || customer?.name || 'Nguyễn Minh Anh',
-    phone: customer?.phone || '0912839221',
-    email: customer?.email || 'minhanh.nguyen@email.com',
+    name: customer?.fullName || customer?.name || '',
+    phone: customer?.phone || customer?.Phone || '',
+    email: customer?.email || customer?.Email || '',
     note: '',
   };
 }
 
 function BookingInfoPage() {
   const [booking] = useState(readPendingBooking);
-  const [rooms, setRooms] = useState(() => readPendingBooking().rooms);
+  const [rooms, setRooms] = useState(() => booking?.rooms || []);
   const [contact, setContact] = useState(getInitialContact);
-  const [promoInput, setPromoInput] = useState('SUMMER2026');
-  const [promoApplied, setPromoApplied] = useState(true);
-  const [promoLocked, setPromoLocked] = useState(true);
+  const [promoInput, setPromoInput] = useState('');
+  const [rates, setRates] = useState(DEFAULT_RATES);
   const [toast, setToast] = useState(null);
   const [customer, setCustomer] = useState(getCustomer);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const navigate = useNavigate();
 
+  useEffect(() => {
+    let active = true;
+    getBookingSettings()
+      .then((settings) => {
+        const rows = Array.isArray(settings) ? settings : [];
+        const readRate = (key, fallback, min, max) => {
+          const value = Number(rows.find((row) => row.SettingKey === key)?.SettingValue);
+          return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+        };
+        if (active) {
+          setRates({
+            surchargeThirdGuestRate: readRate('SurchargeThirdGuestRate', DEFAULT_RATES.surchargeThirdGuestRate, 0, 1),
+            foreignerCoefficient: readRate('ForeignerCoefficient', DEFAULT_RATES.foreignerCoefficient, 1, 10),
+            minDepositRate: readRate('MinDepositRateOnline', DEFAULT_RATES.minDepositRate, 0, 1),
+          });
+        }
+      })
+      .catch((error) => {
+        console.error('Không thể tải quy định giá đặt phòng; dùng mức mặc định.', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const nights = useMemo(() => {
-    const start = Date.parse(booking.checkIn.split('/').reverse().join('-'));
-    const end = Date.parse(booking.checkOut.split('/').reverse().join('-'));
-    return Math.max(1, Math.round((end - start) / 86400000));
-  }, [booking.checkIn, booking.checkOut]);
+    if (!booking) return 0;
+    return Math.round(
+      (Date.parse(formatDateForApi(booking.checkOut)) - Date.parse(formatDateForApi(booking.checkIn))) /
+        86400000,
+    );
+  }, [booking]);
 
   const roomSubtotals = rooms.map((room) =>
-    Math.round(
+    round2(
       Number(room.price) *
       nights *
-      (Number(room.guests) === 3 ? 1.25 : 1) *
-      (room.hasForeigner ? 1.5 : 1),
+      (1 + rates.surchargeThirdGuestRate * Math.max(0, room.guestCount - room.standardGuests)) *
+      (room.hasForeigner ? rates.foreignerCoefficient : 1),
     ),
   );
-  const subtotal = roomSubtotals.reduce((sum, value) => sum + value, 0);
-  const discount = promoApplied && promoInput.trim().toUpperCase() === 'SUMMER2026'
-    ? Math.min(100000, Math.round(subtotal * 0.1))
-    : 0;
-  const total = subtotal - discount;
-  const deposit = Math.round(total * 0.3);
+  const subtotal = round2(roomSubtotals.reduce((sum, value) => sum + value, 0));
+  const baseTotal = rooms.reduce((sum, room) => sum + Number(room.price) * nights, 0);
+  const total = subtotal;
+  const deposit = Math.ceil(round2(baseTotal * rates.minDepositRate));
   const remaining = total - deposit;
-  const totalGuests = rooms.reduce((sum, room) => sum + Number(room.guests), 0);
+  const totalGuests = rooms.reduce((sum, room) => sum + Number(room.guestCount), 0);
   const customerName = customer?.name || customer?.fullName || customer?.username || 'Nguyễn Minh Anh';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
@@ -132,18 +174,6 @@ function BookingInfoPage() {
     setRooms((current) => current.map((room, roomIndex) =>
       roomIndex === index ? { ...room, ...update } : room,
     ));
-  };
-
-  const applyPromo = () => {
-    if (promoLocked) return;
-    const code = promoInput.trim().toUpperCase();
-    if (code === 'SUMMER2026') {
-      setPromoApplied(true);
-      setPromoLocked(true);
-    } else {
-      setPromoApplied(false);
-      setToast({ message: 'Mã ưu đãi không hợp lệ.', type: 'error' });
-    }
   };
 
   const logout = () => {
@@ -162,20 +192,48 @@ function BookingInfoPage() {
   };
 
   const continueCheckout = () => {
-    if (!contact.name.trim() || !contact.phone.trim() || !contact.email.trim()) {
-      setToast({ message: 'Vui lòng nhập họ tên, số điện thoại và email.', type: 'error' });
+    const guestName = contact.name.trim();
+    const guestPhone = contact.phone.trim();
+    const note = contact.note.trim();
+    if (!guestName || guestName.length > 100) {
+      setToast({ message: 'Họ tên người đặt không được để trống và tối đa 100 ký tự.', type: 'error' });
+      return;
+    }
+    if (!PHONE_PATTERN.test(guestPhone)) {
+      setToast({ message: 'Số điện thoại phải có 9–15 chữ số, có thể bắt đầu bằng dấu +.', type: 'error' });
+      return;
+    }
+    if (note.length > 255) {
+      setToast({ message: 'Ghi chú tối đa 255 ký tự.', type: 'error' });
+      return;
+    }
+    if (rooms.some((room) => !Number.isInteger(room.guestCount) || room.guestCount < 1 || room.guestCount > room.maxGuests)) {
+      setToast({ message: 'Số khách mỗi phòng phải từ 1 đến sức chứa tối đa của phòng.', type: 'error' });
       return;
     }
     const checkout = {
-      booking: { ...booking, rooms, guests: totalGuests },
-      contact,
+      rooms: rooms.map((room) => ({
+        roomId: Number(room.roomId),
+        number: room.number,
+        typeId: room.typeId,
+        typeName: room.typeName,
+        price: Number(room.price),
+        guestCount: Number(room.guestCount),
+        hasForeigner: Boolean(room.hasForeigner),
+        standardGuests: Number(room.standardGuests),
+        maxGuests: Number(room.maxGuests),
+      })),
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      guestName,
+      guestPhone,
+      email: contact.email.trim(),
+      note,
+      promoCode: promoInput.trim().toUpperCase(),
       nights,
       roomSubtotals,
-      subtotal,
-      promotion: promoApplied ? { code: 'SUMMER2026', discountPercent: 10, discount } : null,
-      total,
-      deposit,
-      remaining,
+      estimatedTotal: subtotal,
+      minDeposit: deposit,
     };
     sessionStorage.setItem('bookingCheckout', JSON.stringify(checkout));
     setToast({ message: 'Thông tin đặt phòng đã được lưu.', type: 'success' });
@@ -200,7 +258,7 @@ function BookingInfoPage() {
           <div className="flex shrink-0 items-center gap-4">
             {customer ? (
               <div className="relative" ref={menuRef}>
-                <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="inline-flex h-12 max-w-56 items-center gap-2.5 rounded-full border border-[#DCECF8] bg-white px-3.75y-[7px] text-[14px] font-semibold text-[#075A9C] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="inline-flex h-12 max-w-56 items-center gap-2.5 rounded-full border border-[#DCECF8] bg-white px-3.75 py-1.75 text-[14px] font-semibold text-[#075A9C] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-xs font-bold text-[#075A9C]">{customerInitials}</span>
                   <span className="truncate">{customerName}</span>
                   <FiChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -221,6 +279,15 @@ function BookingInfoPage() {
       </header>
 
       <main className="border-t border-[#DCECF8] px-8 py-6">
+        {!booking ? (
+          <div className="mx-auto w-full max-w-344">
+            <section className="rounded-2xl border border-[#DCECF8] bg-white p-8 text-center shadow-[0_1px_3px_rgba(13,139,234,0.04)]">
+              <h1 className="text-[24px] font-bold text-[#075A9C]">Chưa có thông tin phòng</h1>
+              <p className="mt-2 text-[14px] text-[#526575]">Vui lòng quay lại chọn phòng và ngày lưu trú trước khi tiếp tục đặt phòng.</p>
+              <Link to="/rooms" className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">Quay lại chọn phòng</Link>
+            </section>
+          </div>
+        ) : (
         <div className="mx-auto w-full max-w-344">
           <div className="mb-6 flex flex-col gap-1.5 px-2">
             <nav aria-label="Đường dẫn" className="flex items-center gap-1 text-[14px] leading-normal text-[#526575]">
@@ -281,7 +348,7 @@ function BookingInfoPage() {
 
           <div className="mt-6 grid items-start gap-7 lg:grid-cols-12">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
-              <section className="rounded-2xl border border-[#DCECF8] bg-white p-6.25hadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+              <section className="rounded-2xl border border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                 <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4.25">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiUser aria-hidden="true" className="h-4 w-4" /></span>
@@ -293,12 +360,12 @@ function BookingInfoPage() {
                   <FiInfo aria-hidden="true" className="h-3.75 w-3.75 shrink-0" />
                   Mã phiếu đặt phòng và thông tin xác nhận sẽ được gửi qua số điện thoại và email dưới đây.
                 </div>
-                <div className="mt-5 grid gap-x-5 gap-y-5rid-cols-2">
+                <div className="mt-5 grid gap-x-5 gap-y-5 sm:grid-cols-2">
                   {[
                     { key: 'name', label: 'Họ và tên người đại diện', icon: FiUser, type: 'text' },
                     { key: 'phone', label: 'Số điện thoại liên hệ', icon: FiPhone, type: 'tel' },
                     { key: 'email', label: 'Email nhận phiếu xác nhận', icon: FiMail, type: 'email' },
-                    { key: 'note', label: 'Ghi chú yêu cầu (Tùy chọn)', icon: FiEdit3, type: 'text', placeholder: 'Căn phòng tầng cao, yên tĩnh.' },
+                    { key: 'note', label: 'Ghi chú yêu cầu (Tùy chọn)', icon: FiEdit3, type: 'text', placeholder: 'Căn phòng tầng cao, yên tĩnh...' },
                   ].map(({ key, label, icon: Icon, type, placeholder }) => (
                     <label key={key} className="flex flex-col gap-1.5 text-[14px] leading-normal font-bold text-[#075A9C]">
                       {label}
@@ -342,12 +409,12 @@ function BookingInfoPage() {
                         </div>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#DCECF8] bg-white p-3.25">
-                        <div className="flex items-center gap-3-[14px] leading-normal text-[#526575]">
+                        <div className="flex items-center gap-3 text-[14px] leading-normal text-[#526575]">
                           <span>Số lượng khách:</span>
-                          <button type="button" aria-label={`Giảm khách phòng ${room.number}`} disabled={room.guests <= 1} onClick={() => updateRoom(index, { guests: Math.max(1, room.guests - 1) })} className="flex h-7 w-6.75tems-center justify-center rounded-smrder border-[#DCECF8] bg-white text-[16px] leading-6 text-[#526575] disabled:opacity-40"><FiMinus aria-hidden="true" className="h-3 w-3" /></button>
-                          <strong className="min-w-15 text-center text-[14px] leading-normal text-[#526575]">{room.guests} khách</strong>
-                          <button type="button" aria-label={`Tăng khách phòng ${room.number}`} disabled={room.guests >= 3} onClick={() => updateRoom(index, { guests: Math.min(3, room.guests + 1) })} className="flex h-7 w-6.75 items-center justify-center rounded-sm border border-[#DCECF8] bg-white text-[16px] leading-6 text-[#526575] disabled:opacity-40"><FiPlus aria-hidden="true" className="h-3 w-3" /></button>
-                          <span>(Tối đa 3 khách)</span>
+                          <button type="button" aria-label={`Giảm khách phòng ${room.number}`} disabled={room.guestCount <= 1} onClick={() => updateRoom(index, { guestCount: Math.max(1, room.guestCount - 1) })} className="flex h-7 w-6.75 items-center justify-center rounded-sm border border-[#DCECF8] bg-white text-[16px] leading-6 text-[#526575] disabled:opacity-40"><FiMinus aria-hidden="true" className="h-3 w-3" /></button>
+                          <strong className="min-w-15 text-center text-[14px] leading-normal text-[#526575]">{room.guestCount} khách</strong>
+                          <button type="button" aria-label={`Tăng khách phòng ${room.number}`} disabled={room.guestCount >= room.maxGuests} onClick={() => updateRoom(index, { guestCount: Math.min(room.maxGuests, room.guestCount + 1) })} className="flex h-7 w-6.75 items-center justify-center rounded-sm border border-[#DCECF8] bg-white text-[16px] leading-6 text-[#526575] disabled:opacity-40"><FiPlus aria-hidden="true" className="h-3 w-3" /></button>
+                          <span>(Tối đa {room.maxGuests} khách)</span>
                         </div>
                         <label className="flex cursor-pointer items-center gap-2 text-[14px] leading-normal text-[#526575]">
                           <input type="checkbox" checked={room.hasForeigner} onChange={(event) => updateRoom(index, { hasForeigner: event.target.checked })} className="h-4 w-4 accent-[#0D8BEA]" />
@@ -363,31 +430,25 @@ function BookingInfoPage() {
                 </div>
               </section>
 
-              <section className="rounded-2xlrder border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                <header className="flex items-center gap-2.5rder-b border-[#DCECF8] pb-4.25">
+              <section className="rounded-2xl border border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                <header className="flex items-center gap-2.5 border-b border-[#DCECF8] pb-4.25">
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiTag aria-hidden="true" className="h-4 w-4" /></span>
                   <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Mã khuyến mãi &amp; Ưu đãi</h2>
                 </header>
                 <div className="mt-5 flex gap-3">
-                  <div className="relative h-11x-1">
+                  <div className="relative h-11 flex-1">
                     <input
                       value={promoInput}
-                      readOnly={promoLocked}
-                      onChange={(event) => setPromoInput(event.target.value)}
-                      className="h-full w-full rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4.25 pr-28 text-[14px] leading-normal font-bold text-[#526575] outline-none focus:border-[#0D8BEA]"
+                      placeholder="Nhập mã khuyến mãi"
+                      onChange={(event) => setPromoInput(event.target.value.toUpperCase())}
+                      className="h-full w-full rounded-lg border border-[#DCECF8] px-4.25 pr-28 text-[14px] leading-normal text-[#526575] outline-none focus:border-[#0D8BEA]"
                     />
-                    {promoApplied && promoLocked && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] leading-normal text-[#0D8BEA]"><FiCheck aria-hidden="true" className="mr-1 inline h-3 w-3" />Đã áp dụng</span>}
                   </div>
-                  <button type="button" onClick={() => promoLocked ? (setPromoLocked(false), setPromoApplied(false), setPromoInput('')) : applyPromo()} className="h-11 rounded-lg border border-[#DCECF8] px-5.25 text-[14px] leading-5 font-semibold text-[#526575] hover:bg-[#F7FBFF]">
-                    {promoLocked ? 'Đổi mã' : 'Áp dụng'}
+                  <button type="button" onClick={() => setPromoInput((value) => value.trim().toUpperCase())} className="h-11 rounded-lg border border-[#DCECF8] px-5.25 text-[14px] leading-5 font-semibold text-[#526575] hover:bg-[#F7FBFF]">
+                    Đổi mã
                   </button>
                 </div>
-                {promoApplied && (
-                  <div className="mt-5 flex items-center gap-2 rounded-lg border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3 text-[14px] leading-normal text-[#1760A3]">
-                    <FiCheck aria-hidden="true" className="h-3.75 w-3.75 text-[#0D8BEA]" />
-                    <span>Đã áp dụng mã <strong className="text-[#005EA2]">SUMMER2026</strong>: Giảm 10% tiền phòng (Tối đa 100.000 đ) — Tiết kiệm <strong className="text-[#075A9C]">{formatPrice(discount)}</strong></span>
-                  </div>
-                )}
+                <p className="mt-2 text-[12px] leading-normal text-[#526575]">* Mã giảm giá sẽ được hệ thống xác thực và áp dụng khi xác nhận đặt phòng.</p>
               </section>
             </div>
 
@@ -406,7 +467,7 @@ function BookingInfoPage() {
                   {rooms.map((room, index) => (
                     <div key={room.number} className="text-[14px] leading-normal">
                       <div className="flex justify-between gap-3">
-                        <p className="font-normal text-[#1E293B]">Phòng {room.number} ({room.typeId === 'A' ? 'Loại A' : room.typeId === 'B' ? 'Loại B' : 'Loại C'} - {room.guests} khách)</p>
+                        <p className="font-normal text-[#1E293B]">Phòng {room.number} ({room.typeId === 'A' ? 'Loại A' : room.typeId === 'B' ? 'Loại B' : 'Loại C'} - {room.guestCount} khách)</p>
                         <strong className="font-bold text-[#526575]">{formatPrice(roomSubtotals[index])}</strong>
                       </div>
                       <p className="mt-1 text-[12px] leading-normal text-[#526575]">
@@ -417,15 +478,14 @@ function BookingInfoPage() {
                 </div>
                 <div className="mt-4 space-y-2 border-t border-[#DCECF8] pt-2.75 text-[14px] leading-normal">
                   <div className="flex justify-between text-[#1E293B]"><span>Tạm tính tiền phòng:</span><strong className="text-[#526575]">{formatPrice(subtotal)}</strong></div>
-                  {promoApplied && <div className="flex justify-between text-[#0D8BEA]"><span>🏷 Mã SUMMER2026 (-10%):</span><strong className="font-semibold">- {formatPrice(discount)}</strong></div>}
                   <div className="flex items-center justify-between border-t border-[#DCECF8] pt-2.75">
-                    <span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ SAU GIẢM:</span>
+                    <span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ DỰ KIẾN:</span>
                     <strong className="text-[18px] text-[#075A9C]">{formatPrice(total)}</strong>
                   </div>
                 </div>
                 <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-4.25">
                   <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4">
-                    <span className="text-[14px] leading-normal font-bold text-[#075A9C]">TIỀN CỌC TỐI THIỂU (30%):</span>
+                    <span className="text-[14px] leading-normal font-bold text-[#075A9C]">TIỀN CỌC TỐI THIỂU ({Math.round(rates.minDepositRate * 100)}%):</span>
                     <strong className="text-[24px] leading-normal text-[#075A9C]">{formatPrice(deposit)}</strong>
                   </div>
                   <div className="mt-2 flex justify-between gap-3 pt-2 text-[14px] leading-normal text-[#1E293B]">
@@ -443,6 +503,7 @@ function BookingInfoPage() {
             </aside>
           </div>
         </div>
+        )}
       </main>
 
       <footer className="border-t border-[#DCECF8] bg-white px-8 py-8">

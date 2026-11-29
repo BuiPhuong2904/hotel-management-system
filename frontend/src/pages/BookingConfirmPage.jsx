@@ -20,27 +20,9 @@ import {
 import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import { createOnlineBooking, formatDateForApi } from '../services/customerPortalService';
 
 const formatPrice = (price) => `${Number(price).toLocaleString('vi-VN')} đ`;
-
-const defaultCheckout = {
-  booking: {
-    rooms: [
-      { number: 'P101', typeId: 'A', typeName: 'Phòng loại A (Tiêu chuẩn)', price: 150000, guests: 2, hasForeigner: false },
-      { number: 'P201', typeId: 'B', typeName: 'Phòng loại B (Nâng cao)', price: 170000, guests: 2, hasForeigner: true },
-    ],
-    checkIn: '25/10/2026',
-    checkOut: '27/10/2026',
-  },
-  contact: { name: 'Nguyễn Minh Anh', phone: '0912 839 221', email: 'minhanh.nguyen@email.com' },
-  nights: 2,
-  roomSubtotals: [300000, 510000],
-  subtotal: 810000,
-  promotion: { code: 'SUMMER2026', discountPercent: 10, discount: 81000 },
-  total: 729000,
-  deposit: 218700,
-  remaining: 510300,
-};
 
 const policies = [
   'Quy chế lưu trú khách sạn',
@@ -51,14 +33,37 @@ const policies = [
 
 function readCheckout() {
   const value = sessionStorage.getItem('bookingCheckout');
-  if (!value) return defaultCheckout;
+  if (!value) return null;
   try {
     const checkout = JSON.parse(value);
-    if (!checkout?.booking?.rooms?.length) return defaultCheckout;
+    let validDates = false;
+    try {
+      formatDateForApi(checkout?.checkIn);
+      formatDateForApi(checkout?.checkOut);
+      validDates = true;
+    } catch {
+      validDates = false;
+    }
+    if (
+      !Array.isArray(checkout?.rooms) ||
+      checkout.rooms.length === 0 ||
+      checkout.rooms.some((room) =>
+        !Number.isInteger(Number(room?.roomId)) ||
+        Number(room.roomId) < 1 ||
+        !Number.isInteger(Number(room.maxGuests)) ||
+        Number(room.maxGuests) < 1 ||
+        !Number.isInteger(Number(room.guestCount)) ||
+        Number(room.guestCount) < 1 ||
+        Number(room.guestCount) > Number(room.maxGuests)
+      ) ||
+      !validDates ||
+      !checkout.guestName?.trim() ||
+      !checkout.guestPhone?.trim()
+    ) return null;
     return checkout;
   } catch (error) {
     console.error('Không thể đọc dữ liệu bookingCheckout.', error);
-    return defaultCheckout;
+    return null;
   }
 }
 
@@ -83,23 +88,23 @@ function BookingConfirmPage() {
   const [paymentOption, setPaymentOption] = useState('deposit');
   const [paymentMethod, setPaymentMethod] = useState('vietqr');
   const [toast, setToast] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
   const menuRef = useRef(null);
   const navigate = useNavigate();
 
-  const rooms = checkout.booking?.rooms || defaultCheckout.booking.rooms;
-  const contact = checkout.contact || defaultCheckout.contact;
-  const nights = Number(checkout.nights || 2);
-  const roomSubtotals = Array.isArray(checkout.roomSubtotals)
+  const rooms = checkout?.rooms || [];
+  const nights = Number(checkout?.nights || 0);
+  const roomSubtotals = Array.isArray(checkout?.roomSubtotals)
     ? checkout.roomSubtotals
     : rooms.map((room) => Number(room.price) * nights);
-  const subtotal = Number(checkout.subtotal || roomSubtotals.reduce((sum, value) => sum + Number(value), 0));
-  const promotion = checkout.promotion;
-  const total = Number(checkout.total || subtotal);
-  const deposit = Number(checkout.deposit || Math.round(total * 0.3));
-  const remaining = Number(checkout.remaining || total - deposit);
+  const subtotal = Number(checkout?.estimatedTotal ?? roomSubtotals.reduce((sum, value) => sum + Number(value), 0));
+  const total = subtotal;
+  const deposit = Number(checkout?.minDeposit ?? 0);
+  const remaining = total - deposit;
   const paidAmount = paymentOption === 'deposit' ? deposit : total;
   const remainingAtCounter = paymentOption === 'deposit' ? remaining : 0;
-  const customerName = customer?.name || customer?.fullName || customer?.username || contact.name;
+  const customerName = customer?.name || customer?.fullName || customer?.username || checkout?.guestName || '';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
   useEffect(() => {
@@ -138,18 +143,62 @@ function BookingConfirmPage() {
     navigate('/');
   };
 
-  const confirmPayment = () => {
-    sessionStorage.setItem('bookingFinal', JSON.stringify({
-      bookingCheckout: checkout,
-      paymentOption,
-      paymentMethod,
-      paidAmount,
-      remainingAtCounter,
-    }));
-    setToast({ message: 'Đã xác nhận thông tin thanh toán thành công.', type: 'success' });
-    window.setTimeout(() => navigate('/booking-success'), 300);
+  const confirmPayment = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setAuthRequired(false);
+    try {
+      const payload = {
+        CheckInDate: formatDateForApi(checkout.checkIn),
+        CheckOutDate: formatDateForApi(checkout.checkOut),
+        Rooms: rooms.map((room) => ({
+          RoomID: Number(room.roomId),
+          GuestCount: Number(room.guestCount),
+          HasForeigner: Boolean(room.hasForeigner),
+        })),
+        GuestName: checkout.guestName.trim(),
+        GuestPhone: checkout.guestPhone.trim(),
+        Deposit: paymentOption === 'deposit' ? deposit : total,
+      };
+      if (checkout.note?.trim()) payload.Note = checkout.note.trim();
+      if (checkout.promoCode?.trim()) payload.PromoCode = checkout.promoCode.trim().toUpperCase();
+
+      const booking = await createOnlineBooking(payload);
+      if (!booking?.BookingID) throw new Error('Máy chủ không trả về mã booking hợp lệ.');
+      sessionStorage.setItem('bookingFinal', JSON.stringify({
+        booking,
+        checkout,
+        paymentOption,
+        paymentMethod,
+        paymentMethodLabel: paymentMethods.find((method) => method.id === paymentMethod)?.title || paymentMethod,
+        displayRooms: rooms.map(({ roomId, number, typeId, typeName, price, guestCount, hasForeigner }) => ({
+          roomId,
+          number,
+          typeId,
+          typeName,
+          price,
+          guestCount,
+          hasForeigner,
+        })),
+        paidAmount,
+        remainingAtCounter,
+      }));
+      navigate('/booking-success');
+    } catch (error) {
+      const status = error.response?.status;
+      const message = error.response?.data?.message || error.message || 'Không thể tạo đặt phòng. Vui lòng thử lại.';
+      if (status === 401 || status === 403) {
+        setAuthRequired(true);
+        setToast({ message: 'Vui lòng đăng nhập bằng tài khoản Khách hàng để đặt phòng.', type: 'error' });
+      } else {
+        setToast({ message, type: 'error' });
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
+  // Static UI - DB không lưu
   const paymentMethods = [
     { id: 'vietqr', title: 'Chuyển khoản nhanh qua VietQR 24/7', icon: 'qr', pills: ['Vietcombank', 'MBBank', '+40 Ngân hàng'] },
     { id: 'ewallet', title: 'Ví điện tử (VNPAY-QR, MoMo, ZaloPay)', icon: 'wallet', pills: ['MoMo', 'VNPAY', 'ZaloPay'] },
@@ -195,6 +244,15 @@ function BookingConfirmPage() {
       </header>
 
       <main className="border-t border-[#DCECF8] px-8 py-6">
+        {!checkout ? (
+          <div className="mx-auto w-full max-w-344">
+            <section className="rounded-2xl border border-[#DCECF8] bg-white p-8 text-center shadow-[0_1px_3px_rgba(13,139,234,0.04)]">
+              <h1 className="text-[24px] font-bold text-[#075A9C]">Không tìm thấy thông tin đặt phòng</h1>
+              <p className="mt-2 text-[14px] text-[#526575]">Vui lòng quay lại chọn phòng và hoàn tất thông tin trước khi xác nhận.</p>
+              <Link to="/rooms" className="mt-5 inline-flex h-11 items-center justify-center rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">Quay lại chọn phòng</Link>
+            </section>
+          </div>
+        ) : (
         <div className="mx-auto w-full max-w-344">
           <div className="mb-6 flex flex-col gap-1.5 px-2">
             <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-1 text-[14px] leading-normal text-[#526575]">
@@ -236,35 +294,35 @@ function BookingConfirmPage() {
           <div className="mt-6 grid items-start gap-7 lg:grid-cols-12">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
               <section className="rounded-xl border border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_3px_rgba(13,139,234,0.04),0_1px_2px_-1px_rgba(13,139,234,0.02)]">
-                <header className="flex items-center gap-3 border-b border-[#DCECF8] pb-[17px]">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#E8F5FF] text-[#075A9C]"><FiFileText aria-hidden="true" className="h-4 w-4" /></span>
+                <header className="flex items-center gap-3 border-b border-[#DCECF8] pb-4.25">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiFileText aria-hidden="true" className="h-4 w-4" /></span>
                   <div>
                     <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Phiếu Đặt Phòng Trực Tuyến</h2>
                     <p className="text-[14px] leading-normal text-[#526575]">Hệ thống bảo lưu danh sách phòng và giữ chỗ chính thức khi hoàn tất cọc</p>
                   </div>
                 </header>
 
-                <div className="mt-[17px] grid gap-x-6 gap-y-4 rounded-[8px] border border-[#DCECF8] bg-[#F7FBFF] px-[25px] py-4 sm:grid-cols-2">
+                <div className="mt-4.25 grid gap-x-6 gap-y-4 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-6.25 py-4 sm:grid-cols-2">
                   <div className="flex items-start gap-2.5">
                     <FiUser aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#526575]" />
-                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Khách hàng đại diện (Trưởng đoàn):</span><br /><strong className="text-[#075A9C]">{contact.name}</strong></p>
+                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Khách hàng đại diện (Trưởng đoàn):</span><br /><strong className="text-[#075A9C]">{checkout.guestName}</strong></p>
                   </div>
                   <div className="flex items-start gap-2.5">
                     <FiPhone aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#526575]" />
-                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Số điện thoại liên hệ:</span><br /><strong className="text-[#075A9C]">{contact.phone}</strong></p>
+                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Số điện thoại liên hệ:</span><br /><strong className="text-[#075A9C]">{checkout.guestPhone}</strong></p>
                   </div>
                   <div className="flex items-start gap-2.5">
                     <FiArrowRight aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#526575]" />
-                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Ngày dự kiến đến (Check-in):</span><br /><strong className="text-[#075A9C]">14:00 — {checkout.booking?.checkIn || '25/10/2026'}</strong></p>
+                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Ngày dự kiến đến (Check-in):</span><br /><strong className="text-[#075A9C]">14:00 — {checkout.checkIn}</strong></p>
                   </div>
                   <div className="flex items-start gap-2.5">
                     <FiArrowLeft aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#526575]" />
-                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Ngày dự kiến đi (Check-out):</span><br /><strong className="text-[#075A9C]">12:00 — {checkout.booking?.checkOut || '27/10/2026'}</strong></p>
+                    <p className="text-[14px] leading-normal"><span className="text-[#526575]">Ngày dự kiến đi (Check-out):</span><br /><strong className="text-[#075A9C]">12:00 — {checkout.checkOut}</strong></p>
                   </div>
                 </div>
 
-                <div className="mt-5 overflow-x-auto rounded-[8px] border-t border-[#DCECF8]">
-                  <table className="w-full min-w-[760px] border-collapse">
+                <div className="mt-5 overflow-x-auto rounded-lg border-t border-[#DCECF8]">
+                  <table className="w-full min-w-190 border-collapse">
                     <thead>
                       <tr className="border-b border-[#DCECF8] bg-[#F7FBFF] text-left text-[12px] font-bold text-[#075A9C]">
                         <th className="px-3.5 py-3">STT</th>
@@ -284,7 +342,7 @@ function BookingConfirmPage() {
                             <span className="text-[12px] leading-normal text-[#526575]">{formatPrice(room.price)} / đêm • {room.typeId === 'A' ? '1 Giường Queen' : '1 Giường King'}</span>
                           </td>
                           <td className="px-3.5 py-5">
-                            <strong className="block text-[14px] text-[#1E293B]">{Number(room.guests || 2)} khách</strong>
+                            <strong className="block text-[14px] text-[#1E293B]">{Number(room.guestCount)} khách</strong>
                             <span className="text-[12px] leading-normal text-[#526575]">{room.hasForeigner ? '2 người, khách nước ngoài' : 'Nguyễn Minh Anh, Trần Thị Mai'}</span>
                           </td>
                           <td className="px-3.5 py-5 text-right">
@@ -297,31 +355,31 @@ function BookingConfirmPage() {
                   </table>
                 </div>
 
-                {promotion && (
-                  <div className="mt-4 flex items-center justify-between gap-3 rounded-[8px] border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3">
-                    <p className="text-[12px] leading-normal text-[#075A9C]"><FiTag aria-hidden="true" className="mr-1.5 inline h-3.5 w-3.5" />Mã khuyến mãi áp dụng: <strong>{promotion.code}</strong> — Giảm 10% tiền phòng (Tối đa 100.000 đ)</p>
-                    <p className="shrink-0 text-[12px] font-bold text-[#0D8BEA]">Tiết kiệm {formatPrice(promotion.discount)}</p>
+                {checkout.promoCode && (
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#DCECF8] bg-[#E8F5FF] px-4 py-3">
+                    <p className="text-[12px] leading-normal text-[#075A9C]"><FiTag aria-hidden="true" className="mr-1.5 inline h-3.5 w-3.5" />Mã khuyến mãi cần xác thực: <strong>{checkout.promoCode}</strong></p>
+                    <p className="shrink-0 text-[12px] font-bold text-[#0D8BEA]">Xác thực khi đặt</p>
                   </div>
                 )}
               </section>
 
-              <section className="rounded-[12px] border border-[#DCECF8] bg-white p-[25px] shadow-[0_1px_3px_rgba(13,139,234,0.04),0_1px_2px_-1px_rgba(13,139,234,0.02)]">
-                <header className="flex items-center gap-3 border-b border-[#DCECF8] pb-[17px]">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#E8F5FF] text-[#075A9C]"><FiCreditCard aria-hidden="true" className="h-4 w-4" /></span>
+              <section className="rounded-xl border border-[#DCECF8] bg-white p-6.25 shadow-[0_1px_3px_rgba(13,139,234,0.04),0_1px_2px_-1px_rgba(13,139,234,0.02)]">
+                <header className="flex items-center gap-3 border-b border-[#DCECF8] pb-4.25">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5FF] text-[#075A9C]"><FiCreditCard aria-hidden="true" className="h-4 w-4" /></span>
                   <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Chọn mức thanh toán &amp; Cổng thanh toán</h2>
                 </header>
 
                 <div className="mt-5">
                   <p className="mb-3 text-[14px] leading-normal font-bold text-[#075A9C]">MỨC THANH TOÁN TRỰC TUYẾN:</p>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <button type="button" onClick={() => setPaymentOption('deposit')} className={`relative flex min-h-[140px] flex-col items-start justify-center rounded-[12px] p-[17px] text-left ${paymentOption === 'deposit' ? 'border-2 border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
+                    <button type="button" onClick={() => setPaymentOption('deposit')} className={`relative flex min-h-35 flex-col items-start justify-center rounded-xl p-4.25 text-left ${paymentOption === 'deposit' ? 'border-2 border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
                       <span className="mb-2 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0D8BEA]"><span className="h-2.5 w-2.5 rounded-full bg-[#0D8BEA]" /></span>
                       <span className="absolute right-4 top-4 rounded-full bg-[#E8F5FF] px-2.5 py-1 text-[12px] font-semibold text-[#2E8B57]">Khuyên chọn</span>
                       <span className="text-[14px] font-bold text-[#526575]">Thanh toán cọc tối thiểu 30%</span>
                       <strong className="mt-1 text-[18px] leading-normal text-[#075A9C]">{formatPrice(deposit)}</strong>
                       <span className="mt-1 text-[12px] leading-normal text-[#526575]">Thanh toán <strong className="text-[#1E293B]">{formatPrice(remaining)}</strong> còn lại khi làm thủ tục Check-out tại quầy lễ tân.</span>
                     </button>
-                    <button type="button" onClick={() => setPaymentOption('full')} className={`flex min-h-[140px] flex-col items-start justify-center rounded-[12px] p-[17px] text-left ${paymentOption === 'full' ? 'border-2 border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
+                    <button type="button" onClick={() => setPaymentOption('full')} className={`flex min-h-35 flex-col items-start justify-center rounded-xl p-4.25 text-left ${paymentOption === 'full' ? 'border-2 border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
                       <span className={`mb-2 flex h-5 w-5 items-center justify-center rounded-full border-2 ${paymentOption === 'full' ? 'border-[#0D8BEA]' : 'border-[#CBD5E1]'}`}>{paymentOption === 'full' && <span className="h-2.5 w-2.5 rounded-full bg-[#0D8BEA]" />}</span>
                       <span className="text-[14px] font-bold text-[#526575]">Thanh toán trước toàn bộ 100%</span>
                       <strong className="mt-1 text-[18px] leading-normal text-[#075A9C]">{formatPrice(total)}</strong>
@@ -334,16 +392,16 @@ function BookingConfirmPage() {
                   <p className="mb-3 text-[14px] leading-normal font-bold text-[#075A9C]">PHƯƠNG THỨC THANH TOÁN TRỰC TUYẾN:</p>
                   <div className="space-y-3">
                     {paymentMethods.map((method) => (
-                      <button type="button" key={method.id} onClick={() => setPaymentMethod(method.id)} className={`flex w-full items-center justify-between gap-4 rounded-[12px] p-[17px] text-left ${paymentMethod === method.id ? 'border border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
+                      <button type="button" key={method.id} onClick={() => setPaymentMethod(method.id)} className={`flex w-full items-center justify-between gap-4 rounded-xl p-4.25 text-left ${paymentMethod === method.id ? 'border border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
                         <span className="flex min-w-0 items-center gap-3">
                           <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${paymentMethod === method.id ? 'border-[#0D8BEA]' : 'border-[#CBD5E1]'}`}>{paymentMethod === method.id && <span className="h-2.5 w-2.5 rounded-full bg-[#0D8BEA]" />}</span>
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-[#DCECF8] bg-[#E8F5FF] text-[#075A9C]">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#E8F5FF] text-[#075A9C]">
                             {method.icon === 'qr' ? <span className="text-[12px] font-bold">QR</span> : method.icon === 'wallet' ? <FiUser aria-hidden="true" /> : <FiCreditCard aria-hidden="true" />}
                           </span>
                           <span className="text-[14px] font-bold text-[#526575]">{method.title}</span>
                         </span>
                         <span className="hidden flex-wrap justify-end gap-1.5 sm:flex">
-                          {method.pills.map((pill) => <span key={pill} className="rounded-[4px] border border-[#DCECF8] bg-white px-[9px] py-[5px] text-[12px] text-[#526575]">{pill}</span>)}
+                          {method.pills.map((pill) => <span key={pill} className="rounded-sm border border-[#DCECF8] bg-white px-2.25 py-1.25 text-[12px] text-[#526575]">{pill}</span>)}
                         </span>
                       </button>
                     ))}
@@ -353,44 +411,45 @@ function BookingConfirmPage() {
             </div>
 
             <aside className="lg:sticky lg:top-24 lg:col-span-4">
-              <section className="rounded-[12px] border border-[#DCECF8] bg-white p-[21px] shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
-                <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-[17px]">
+              <section className="rounded-xl border border-[#DCECF8] bg-white p-5.25 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
+                <header className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4.25">
                   <h2 className="text-[18px] leading-normal font-bold text-[#075A9C]">Chi tiết thanh toán</h2>
-                  <span className="rounded-full border border-[#DCECF8] bg-white px-[10px] py-[4px] text-[11px] font-bold tracking-[0.44px] text-[#0D8BEA]">{rooms.length} phòng</span>
+                  <span className="rounded-full border border-[#DCECF8] bg-white px-2.5 py-1 text-[11px] font-bold tracking-[0.44px] text-[#0D8BEA]">{rooms.length} phòng</span>
                 </header>
-                <div className="mt-4 flex flex-col gap-2 rounded-[8px] border border-[#DCECF8] bg-[#F7FBFF] p-[13px] text-[14px] leading-normal">
-                  <p className="flex justify-between"><span>Nhận phòng:</span><strong className="font-normal text-[#1E293B]">{checkout.booking?.checkIn || '25/10/2026'} (14:00)</strong></p>
-                  <p className="flex justify-between"><span>Trả phòng:</span><strong className="font-normal text-[#1E293B]">{checkout.booking?.checkOut || '27/10/2026'} (12:00)</strong></p>
-                  <p className="mt-1 flex justify-between border-t border-[#DCECF8] pt-[9px]"><span>Thời gian lưu trú:</span><strong className="font-normal text-[#075A9C]">{nights} đêm - {rooms.reduce((sum, room) => sum + Number(room.guests || 2), 0)} khách</strong></p>
+                <div className="mt-4 flex flex-col gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] p-3.25 text-[14px] leading-normal">
+                  <p className="flex justify-between"><span>Nhận phòng:</span><strong className="font-normal text-[#1E293B]">{checkout.checkIn} (14:00)</strong></p>
+                  <p className="flex justify-between"><span>Trả phòng:</span><strong className="font-normal text-[#1E293B]">{checkout.checkOut} (12:00)</strong></p>
+                  <p className="mt-1 flex justify-between border-t border-[#DCECF8] pt-2.25"><span>Thời gian lưu trú:</span><strong className="font-normal text-[#075A9C]">{nights} đêm - {rooms.reduce((sum, room) => sum + Number(room.guestCount), 0)} khách</strong></p>
                 </div>
                 <div className="mt-4 space-y-3">
                   {rooms.map((room, index) => (
                     <div key={room.number} className="text-[14px] leading-normal">
-                      <div className="flex justify-between gap-3"><p className="text-[#1E293B]">Phòng {room.number} ({room.typeId === 'A' ? 'Loại A' : 'Loại B'} - {Number(room.guests || 2)} khách)</p><strong className="text-[#526575]">{formatPrice(roomSubtotals[index])}</strong></div>
+                      <div className="flex justify-between gap-3"><p className="text-[#1E293B]">Phòng {room.number} ({room.typeName} - {Number(room.guestCount)} khách)</p><strong className="text-[#526575]">{formatPrice(roomSubtotals[index])}</strong></div>
                       <p className="mt-1 text-[12px] leading-normal text-[#526575]">{room.hasForeigner ? `Có khách nước ngoài ×1.5 (${nights} đêm)` : `Đơn giá ${formatPrice(room.price)} × ${nights} đêm`}</p>
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 space-y-2 border-t border-[#DCECF8] pt-[11px] text-[14px] leading-normal">
+                <div className="mt-4 space-y-2 border-t border-[#DCECF8] pt-2.75 text-[14px] leading-normal">
                   <div className="flex justify-between text-[#1E293B]"><span>Tạm tính tiền phòng:</span><strong className="text-[#526575]">{formatPrice(subtotal)}</strong></div>
-                  {promotion && <div className="flex justify-between text-[#0D8BEA]"><span>🏷 Mã SUMMER2026 (-10%):</span><strong>- {formatPrice(promotion.discount)}</strong></div>}
-                  <div className="flex items-center justify-between border-t border-[#DCECF8] pt-[11px]"><span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ SAU GIẢM</span><strong className="text-[18px] text-[#075A9C]">{formatPrice(total)}</strong></div>
+                  <div className="flex items-center justify-between border-t border-[#DCECF8] pt-2.75"><span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ SAU GIẢM</span><strong className="text-[18px] text-[#075A9C]">{formatPrice(total)}</strong></div>
                 </div>
-                <div className="mt-4 rounded-[12px] border border-[#DCECF8] bg-[#F7FBFF] p-[17px]">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-[16px]">
+                <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-4.25">
+                  <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4">
                     <span className="text-[14px] font-bold text-[#075A9C]">{paymentOption === 'deposit' ? 'TIỀN CỌC TỐI THIỂU (30%):' : 'THANH TOÁN TOÀN BỘ (100%):'}</span>
                     <strong className="text-[24px] leading-normal text-[#075A9C]">{formatPrice(paidAmount)}</strong>
                   </div>
                   <div className="mt-2 flex justify-between gap-3 pt-2 text-[14px] leading-normal text-[#1E293B]"><span>Còn lại thanh toán tại quầy:</span><strong className="text-[16px] text-[#0D8BEA]">{formatPrice(remainingAtCounter)}</strong></div>
                 </div>
-                <button type="button" onClick={confirmPayment} className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#0D8BEA] px-4 py-[14px] text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)]">
-                  {paymentOption === 'deposit' ? 'Xác nhận & Thanh toán cọc' : 'Xác nhận & Thanh toán'} <FiArrowRight aria-hidden="true" className="h-4 w-4" />
+                <button type="button" onClick={confirmPayment} disabled={submitting} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0D8BEA] px-4 py-3.5 text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)] disabled:cursor-not-allowed disabled:opacity-60">
+                  {submitting ? 'Đang tạo đặt phòng...' : paymentOption === 'deposit' ? 'Xác nhận & Thanh toán cọc' : 'Xác nhận & Thanh toán'} <FiArrowRight aria-hidden="true" className="h-4 w-4" />
                 </button>
-                <button type="button" onClick={() => navigate('/booking-info')} className="mt-[10px] flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-[12px] border border-[#DCECF8] bg-[#F7FBFF] px-[17px] py-[11px] text-[14px] leading-normal font-bold text-[#526575]"><FiArrowLeft aria-hidden="true" className="h-4 w-4" />Quay lại chỉnh sửa thông tin</button>
+                {authRequired && <Link to="/login?redirect=/booking-confirm" className="mt-2 block text-center text-sm font-semibold text-[#0D8BEA]">Đăng nhập bằng tài khoản Khách hàng</Link>}
+                <button type="button" onClick={() => navigate('/booking-info')} className="mt-2.5 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-4.25 py-2.75 text-[14px] leading-normal font-bold text-[#526575]"><FiArrowLeft aria-hidden="true" className="h-4 w-4" />Quay lại chỉnh sửa thông tin</button>
               </section>
             </aside>
           </div>
         </div>
+        )}
       </main>
 
       <CustomerFooter />

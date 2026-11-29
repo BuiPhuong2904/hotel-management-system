@@ -96,3 +96,12 @@ export async function getAvailableRooms({ checkIn, checkOut }) {
 export async function getPublicServices() {
   return getResponseData(await apiClient.get('/services'));
 }
+
+export async function getBookingSettings() {
+  return getResponseData(await apiClient.get('/settings', getAuthConfig()));
+}
+
+export async function createOnlineBooking(payload) {
+  const response = await apiClient.post('/bookings/online', payload, getAuthConfig());
+  return response.data.data;
+}

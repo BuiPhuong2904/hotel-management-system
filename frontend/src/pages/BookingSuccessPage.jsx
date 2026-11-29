@@ -22,36 +22,31 @@ import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
 
-const defaultFinal = {
-  bookingCheckout: {
-    booking: {
-      rooms: [
-        { number: 'P101', typeName: 'Phòng loại A (Tiêu chuẩn)', price: 150000, guests: 2 },
-        { number: 'P201', typeName: 'Phòng loại B (Nâng cao)', price: 170000, guests: 2 },
-      ],
-      checkIn: '25/10/2026',
-      checkOut: '27/10/2026',
-    },
-    contact: { name: 'Nguyễn Minh Anh', phone: '0912 839 221', email: 'minhanh.nguyen@email.com' },
-    nights: 2,
-    total: 729000,
-  },
-  paymentOption: 'deposit',
-  paidAmount: 218700,
-};
-
 function readBookingFinal() {
-  for (const key of ['bookingFinal', 'bookingCheckout']) {
-    const value = sessionStorage.getItem(key);
-    if (!value) continue;
-    try {
-      return JSON.parse(value);
-    } catch (error) {
-      console.error(`Không thể đọc dữ liệu ${key}.`, error);
-    }
+  const value = sessionStorage.getItem('bookingFinal');
+  if (!value) return null;
+  try {
+    const finalData = JSON.parse(value);
+    return finalData?.booking?.BookingID ? finalData : null;
+  } catch (error) {
+    console.error('Không thể đọc dữ liệu bookingFinal.', error);
+    return null;
   }
-  return defaultFinal;
 }
+
+const formatPrice = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
+const formatBookingDate = (value) => {
+  const date = String(value || '').slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
+};
+const bookingStatusLabel = (status) => ({
+  Pending: 'Chờ xác nhận',
+  Confirmed: 'Đã xác nhận',
+  CheckedIn: 'Đang lưu trú',
+  CheckedOut: 'Đã trả phòng',
+  Cancelled: 'Đã hủy',
+}[status] || status || 'Không xác định');
 
 function getCustomer() {
   for (const key of ['customerUser', 'user']) {
@@ -74,21 +69,13 @@ function BookingSuccessPage() {
   const menuRef = useRef(null);
   const navigate = useNavigate();
   const [finalData] = useState(readBookingFinal);
-  const [bookingCode] = useState(() => {
-    const savedCode = finalData?.bookingCode || finalData?.booking?.code;
-    return typeof savedCode === 'string' && /^BK-2026-\d{4}$/.test(savedCode)
-      ? savedCode
-      : 'BK-2026-9821';
-  });
-
-  const checkout = finalData?.bookingCheckout || finalData;
-  const paymentOption = finalData?.paymentOption || 'deposit';
-  const total = Number(checkout?.total || checkout?.subtotal || 729000);
-  const paidAmount = paymentOption === 'full'
-    ? total
-    : Number(finalData?.paidAmount || (finalData?.deposit ? finalData.deposit : Math.round(total * 0.3)));
-  const isFullPayment = paymentOption === 'full';
-  const customerName = customer?.name || customer?.fullName || customer?.username || checkout?.contact?.name || 'Nguyễn Minh Anh';
+  const booking = finalData?.booking;
+  const bookingCode = booking?.BookingID ? `BK-${String(booking.BookingID).padStart(6, '0')}` : '';
+  const estimatedTotal = Number(booking?.EstimatedTotal || 0);
+  const estimatedDiscount = Number(booking?.EstimatedDiscount || 0);
+  const payableTotal = Math.max(0, estimatedTotal - estimatedDiscount);
+  const bookingRooms = Array.isArray(booking?.Rooms) ? booking.Rooms : [];
+  const customerName = customer?.name || customer?.fullName || customer?.username || booking?.GuestName || '';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
   useEffect(() => {
@@ -113,28 +100,10 @@ function BookingSuccessPage() {
   }, [toast]);
 
   useEffect(() => {
-    const booking = {
-      ...checkout,
-      bookingCode,
-      code: bookingCode,
-      status: 'Đã xác nhận',
-      paymentStatus: isFullPayment ? 'Đã thanh toán 100%' : 'Đã thanh toán cọc 30%',
-      paidAmount,
-      paymentOption,
-    };
-    try {
-      const existing = JSON.parse(localStorage.getItem('customerBookings') || '[]');
-      const list = Array.isArray(existing) ? existing : [];
-      if (!list.some((item) => item.bookingCode === bookingCode || item.code === bookingCode)) {
-        localStorage.setItem('customerBookings', JSON.stringify([booking, ...list]));
-      }
-    } catch (error) {
-      console.error('Không thể lưu lịch sử đặt phòng.', error);
-      localStorage.setItem('customerBookings', JSON.stringify([booking]));
-    }
+    if (!booking) return;
     sessionStorage.removeItem('pendingBooking');
     sessionStorage.removeItem('bookingCheckout');
-  }, [bookingCode, checkout, isFullPayment, paidAmount, paymentOption]);
+  }, [booking]);
 
   const logout = () => {
     localStorage.removeItem('customerUser');
@@ -160,7 +129,6 @@ function BookingSuccessPage() {
     setToast({ message: `Đã sao chép mã đặt phòng ${bookingCode}!`, type: 'success' });
   };
 
-  const formatPaidAmount = (amount) => `${Number(amount).toLocaleString('vi-VN')} đ`;
   const steps = [
     ['BƯỚC 1 • HOÀN THÀNH', 'Chọn phòng & Ngày nghỉ'],
     ['BƯỚC 2 • HOÀN THÀNH', 'Thông tin & Khách lưu trú'],
@@ -210,6 +178,17 @@ function BookingSuccessPage() {
       </header>
 
       <main className="mx-auto w-full max-w-360 px-5 py-6 sm:px-8">
+        {!booking ? (
+          <section className="rounded-2xl border border-[#DCECF8] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(0,0,0,0.05)] sm:px-8">
+            <h1 className="text-[24px] font-bold text-[#075A9C]">Chưa có đơn đặt phòng</h1>
+            <p className="mt-2 text-[16px] text-[#526575]">Không tìm thấy kết quả đặt phòng trong phiên này.</p>
+            <div className="mt-6 flex flex-wrap justify-center gap-4">
+              <Link to="/" className="flex min-h-12 items-center justify-center rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-5 text-sm font-bold text-[#0D8BEA]">Về trang chủ</Link>
+              <Link to="/my-bookings" className="flex min-h-12 items-center justify-center rounded-xl bg-[#0D8BEA] px-5 text-sm font-bold text-white">Lịch sử đặt phòng</Link>
+            </div>
+          </section>
+        ) : (
+        <>
         <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1 text-sm leading-normal text-[#526575]">
           <Link to="/" className="text-[#526575]">Trang chủ</Link><span aria-hidden="true" className="px-0.5">›</span>
           <Link to="/rooms" className="text-[#526575]">Phòng nghỉ</Link><span aria-hidden="true" className="px-0.5">›</span>
@@ -220,7 +199,7 @@ function BookingSuccessPage() {
 
         <div className="mb-6">
           <h1 className="text-[32px] leading-normal font-bold text-[#075A9C]">Kết quả đặt phòng</h1>
-          <p className="mt-1 text-[16px] leading-normal text-[#526575]">Xác nhận hoàn tất quy trình đặt phòng và thanh toán tiền cọc trực tuyến.</p>
+          <p className="mt-1 text-[16px] leading-normal text-[#526575]">Thông tin đặt phòng đã được ghi nhận trên hệ thống Grand Hotel.</p>
         </div>
 
         <section aria-label="Tiến trình đặt phòng" className="mb-6 rounded-xl border border-[#DCECF8] bg-white px-5 py-5 shadow-[0_1px_3px_0_rgba(13,139,234,0.04),0_1px_2px_-1px_rgba(13,139,234,0.02)]">
@@ -253,10 +232,10 @@ function BookingSuccessPage() {
             </div>
 
             <h2 className="mt-8 text-[24px] leading-normal font-bold text-[#075A9C]">
-              {isFullPayment ? 'Đặt phòng & Thanh toán thành công!' : 'Đặt phòng & Thanh toán cọc thành công!'}
+              Đặt phòng & Thanh toán cọc thành công!
             </h2>
             <p className="mt-2 max-w-2xl text-[16px] leading-normal text-[#526575]">
-              Phiếu đặt phòng trực tuyến của quý khách đã được xác nhận trên hệ thống Grand Hotel.
+              Phiếu đặt phòng trực tuyến  của quý khách đã được xác nhận trên hệ thống Grand Hotel.
             </p>
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -268,11 +247,47 @@ function BookingSuccessPage() {
                 </button>
               </div>
               <div className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-4.25 py-2.25 text-[14px] leading-normal font-normal text-[#2E8B57]">
-                Trạng thái đơn: Đã xác nhận
+                Trạng thái đơn: {bookingStatusLabel(booking.Status)}
               </div>
               <div className="flex items-center gap-1.5 rounded-full border border-[#BAE6FD] bg-[#E8F5FF] px-4.25 py-2.25 text-[14px] leading-normal text-[#075A9C]">
                 <FiCheckCircle aria-hidden="true" className="h-4 w-4 text-[#0D8BEA]" />
-                <span>{isFullPayment ? `Đã thanh toán 100% (${formatPaidAmount(paidAmount)})` : `Đã thanh toán cọc 30% (${formatPaidAmount(paidAmount)})`}</span>
+                <span>Tiền cọc ghi nhận: {formatPrice(booking.Deposit)}</span>
+              </div>
+              {finalData.paymentMethodLabel && <div className="rounded-full border border-[#DCECF8] bg-white px-4.25 py-2.25 text-[14px] text-[#526575]">Phương thức đã chọn: {finalData.paymentMethodLabel}</div>}
+            </div>
+
+            <div className="mt-8 grid w-full max-w-3xl gap-5 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-5 text-left sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-semibold text-[#526575]">NGƯỜI ĐẶT</p>
+                <p className="mt-1 font-bold text-[#075A9C]">{booking.GuestName}</p>
+                <p className="mt-1 text-sm text-[#526575]">{booking.GuestPhone}</p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-[#526575]">THỜI GIAN LƯU TRÚ</p>
+                <p className="mt-1 text-sm text-[#526575]">Nhận phòng: {formatBookingDate(booking.ExpectedCheckIn)}</p>
+                <p className="mt-1 text-sm text-[#526575]">Trả phòng: {formatBookingDate(booking.ExpectedCheckOut)}</p>
+              </div>
+              <div className="sm:col-span-2">
+                <p className="text-xs font-semibold text-[#526575]">PHÒNG ĐÃ ĐẶT ({bookingRooms.length})</p>
+                <div className="mt-2 space-y-2">
+                  {bookingRooms.map((room) => (
+                    <div key={room.DetailID || room.RoomID} className="flex flex-wrap justify-between gap-2 rounded-lg border border-[#DCECF8] bg-white px-3 py-2 text-sm">
+                      <span className="font-semibold text-[#075A9C]">Phòng {room.RoomNumber} — {room.TypeName} ({room.GuestCount} khách)</span>
+                      <span className="text-[#526575]">{formatPrice(room.SubTotal)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="sm:col-span-2 border-t border-[#DCECF8] pt-4">
+                <p className="flex justify-between gap-4 text-sm text-[#526575]"><span>Tổng tiền trước giảm:</span><strong>{formatPrice(estimatedTotal)}</strong></p>
+                {estimatedDiscount > 0 && (
+                  <p className="mt-2 flex justify-between gap-4 text-sm text-[#526575]">
+                    <span>Giảm giá{booking.PromoCode ? ` (${booking.PromoCode})` : ''}:</span>
+                    <strong>- {formatPrice(estimatedDiscount)}</strong>
+                  </p>
+                )}
+                <p className="mt-2 flex justify-between gap-4 text-sm font-bold text-[#075A9C]"><span>Tổng sau giảm:</span><strong>{formatPrice(payableTotal)}</strong></p>
+                <p className="mt-2 flex justify-between gap-4 text-sm text-[#526575]"><span>Tiền cọc ghi nhận:</span><strong>{formatPrice(booking.Deposit)}</strong></p>
               </div>
             </div>
 
@@ -286,6 +301,8 @@ function BookingSuccessPage() {
             </div>
           </div>
         </section>
+        </>
+        )}
       </main>
 
       <CustomerFooter />
