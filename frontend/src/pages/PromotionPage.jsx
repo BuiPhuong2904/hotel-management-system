@@ -11,7 +11,9 @@ import {
 } from 'react-icons/fi';
 import PromotionDetailDrawer from '../components/PromotionDetailDrawer';
 import { Navigate } from 'react-router-dom';
-import { getPromotionsAPI } from '../services/promotionService';
+import AddPromotionModal from '../components/AddPromotionModal';
+import EditPromotionModal from '../components/EditPromotionModal';
+import { getPromotionsAPI, savePromotionAPI } from '../services/promotionService';
 import { parsePromotionDate } from '../data/promotions';
 
 const pageSize = 10;
@@ -43,6 +45,7 @@ function PromotionPage() {
   const [endFilter, setEndFilter] = useState('');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState(null);
+  const [editor, setEditor] = useState(null);
   const token = sessionStorage.getItem('roomToken');
   const [state, setState] = useState('loading');
   const [attempt, setAttempt] = useState(0);
@@ -103,6 +106,12 @@ function PromotionPage() {
     setEndFilter('');
     setPage(1);
   };
+
+  async function savePromotion(values) {
+    const saved = await savePromotionAPI(token, values);
+    setPromotions((rows) => values.id == null ? [saved, ...rows] : rows.map((row) => row.id === saved.id ? saved : row));
+    if (values.id == null) setPage(1);
+  }
 
   const exportCsv = () => {
     const headers = [
@@ -219,6 +228,8 @@ function PromotionPage() {
           >
             <FiRefreshCw aria-hidden="true" className="h-4 w-4" />
           </button>
+          <button type="button" className="rounded-lg bg-[#075A9C] px-4 py-2 text-sm font-bold text-white"
+            onClick={() => setEditor({})}>Thêm khuyến mãi</button>
           <button
             type="button"
             onClick={exportCsv}
@@ -299,7 +310,7 @@ function PromotionPage() {
                     tabIndex={0}
                     onClick={() => setSelectedId(promotion.id)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault();
                         setSelectedId(promotion.id);
                       }
@@ -349,6 +360,9 @@ function PromotionPage() {
                         >
                           <FiEye aria-hidden="true" className="h-4 w-4" />
                         </button>
+                        <button type="button" aria-label={`Sửa ${promotion.code}`}
+                          onClick={(event) => { event.stopPropagation(); setEditor(promotion); }}
+                          className="rounded px-2 py-1 text-[#075A9C]">Sửa</button>
                       </div>
                     </td>
                   </tr>
@@ -423,6 +437,9 @@ function PromotionPage() {
         </div>
       </section>
 
+      {editor && (editor.id == null
+        ? <AddPromotionModal promotions={promotions} onClose={() => setEditor(null)} onCreate={savePromotion} />
+        : <EditPromotionModal promotion={editor} promotions={promotions} onClose={() => setEditor(null)} onSave={savePromotion} />)}
       {selectedPromotion && (
         <PromotionDetailDrawer
           promotion={selectedPromotion}
