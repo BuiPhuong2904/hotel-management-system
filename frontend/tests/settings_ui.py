@@ -44,7 +44,10 @@ with sync_playwright() as playwright:
                 assert float(node.input_value()) == round(float(expected[key]) * 100, 8)
             else:
                 expect(node).to_have_value(expected[key])
-            expect(node).to_have_attribute('readonly', '')
+            if username == 'admin':
+                expect(node).to_be_editable()
+            else:
+                expect(node).to_have_attribute('readonly', '')
         refresh.click()
         expect(refresh).to_be_visible()
         assert read(token) == expected
