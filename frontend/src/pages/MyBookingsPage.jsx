@@ -66,9 +66,20 @@ const formatBookingCode = (bookingId) => (
 );
 
 const formatBookingDate = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(value || ''));
+  const dateValue = String(value || '');
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(dateValue);
   if (!match) return '—';
-  const [, year, month, day, hour, minute] = match;
+  let [, year, month, day, hour, minute] = match;
+  if (hour && /Z$/i.test(dateValue)) {
+    const utcDate = new Date(dateValue);
+    if (Number.isNaN(utcDate.getTime())) return '—';
+    const localDate = new Date(utcDate.getTime() + 7 * 60 * 60 * 1000);
+    year = String(localDate.getUTCFullYear());
+    month = String(localDate.getUTCMonth() + 1).padStart(2, '0');
+    day = String(localDate.getUTCDate()).padStart(2, '0');
+    hour = String(localDate.getUTCHours()).padStart(2, '0');
+    minute = String(localDate.getUTCMinutes()).padStart(2, '0');
+  }
   return `${day}/${month}/${year}${hour ? ` (${hour}:${minute})` : ''}`;
 };
 
@@ -108,7 +119,7 @@ function MyBookingsPage() {
   const detailRequestsRef = useRef(new Set());
   const cancellingRef = useRef(null);
 
-  const customerName = customer?.name || customer?.FullName || customer?.fullName
+  const customerName = customer?.FullName || customer?.fullName || customer?.name
     || customer?.Username || customer?.username || 'Khách hàng';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 

@@ -101,7 +101,8 @@ function getCustomer() {
 function getInitialContact() {
   const customer = getCustomer();
   return {
-    name: customer?.fullName || customer?.name || '',
+    name: customer?.FullName || customer?.fullName || customer?.name
+      || customer?.Username || customer?.username || '',
     phone: customer?.phone || customer?.Phone || '',
     email: customer?.email || customer?.Email || '',
     note: '',
@@ -167,7 +168,8 @@ function BookingInfoPage() {
   const deposit = Math.ceil(round2(baseTotal * rates.minDepositRate));
   const remaining = total - deposit;
   const totalGuests = rooms.reduce((sum, room) => sum + Number(room.guestCount), 0);
-  const customerName = customer?.name || customer?.fullName || customer?.username || 'Khách hàng';
+  const customerName = customer?.FullName || customer?.fullName || customer?.name
+    || customer?.Username || customer?.username || 'Khách hàng';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
   const updateRoom = (index, update) => {

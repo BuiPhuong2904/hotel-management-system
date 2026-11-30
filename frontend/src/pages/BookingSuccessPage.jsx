@@ -76,7 +76,8 @@ function BookingSuccessPage() {
   const estimatedDiscount = Number(booking?.EstimatedDiscount || 0);
   const payableTotal = Math.max(0, estimatedTotal - estimatedDiscount);
   const bookingRooms = Array.isArray(booking?.Rooms) ? booking.Rooms : [];
-  const customerName = customer?.name || customer?.fullName || customer?.username || booking?.GuestName || '';
+  const customerName = customer?.FullName || customer?.fullName || customer?.name
+    || customer?.Username || customer?.username || booking?.GuestName || '';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
   useEffect(() => {

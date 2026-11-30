@@ -331,7 +331,8 @@ function CustomerHeader({ checkIn, checkOut, guests }) {
   const navigate = useNavigate();
   const location = useLocation();
   const menuRef = useRef(null);
-  const name = customer?.name || customer?.fullName || customer?.username || 'Khách hàng';
+  const name = customer?.FullName || customer?.fullName || customer?.name
+    || customer?.Username || customer?.username || 'Khách hàng';
   const initials = name.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
   const searchQuery = new URLSearchParams({
     checkIn: formatDate(checkIn),

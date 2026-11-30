@@ -516,8 +516,8 @@ function CustomerHomePage() {
     setAccountMenuOpen(false);
   };
 
-  const customerName =
-    customer?.name || customer?.fullName || customer?.username || 'Khách hàng';
+  const customerName = customer?.FullName || customer?.fullName || customer?.name
+    || customer?.Username || customer?.username || 'Khách hàng';
   const customerInitials = customerName
     .trim()
     .split(/\s+/)

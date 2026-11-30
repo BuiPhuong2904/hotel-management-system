@@ -104,7 +104,8 @@ function BookingConfirmPage() {
   const remaining = total - deposit;
   const paidAmount = paymentOption === 'deposit' ? deposit : total;
   const remainingAtCounter = paymentOption === 'deposit' ? remaining : 0;
-  const customerName = customer?.name || customer?.fullName || customer?.username || checkout?.guestName || '';
+  const customerName = customer?.FullName || customer?.fullName || customer?.name
+    || customer?.Username || customer?.username || checkout?.guestName || '';
   const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
 
   useEffect(() => {
@@ -431,7 +432,10 @@ function BookingConfirmPage() {
                 </div>
                 <div className="mt-4 space-y-2 border-t border-[#DCECF8] pt-2.75 text-[14px] leading-normal">
                   <div className="flex justify-between text-[#1E293B]"><span>Tạm tính tiền phòng:</span><strong className="text-[#526575]">{formatPrice(subtotal)}</strong></div>
-                  <div className="flex items-center justify-between border-t border-[#DCECF8] pt-2.75"><span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ SAU GIẢM</span><strong className="text-[18px] text-[#075A9C]">{formatPrice(total)}</strong></div>
+                  <div className="flex items-center justify-between border-t border-[#DCECF8] pt-2.75"><span className="font-semibold text-[#1E293B]">TỔNG CHI PHÍ DỰ KIẾN</span><strong className="text-[18px] text-[#075A9C]">{formatPrice(total)}</strong></div>
+                  {checkout.promoCode && (
+                    <p className="text-[12px] leading-normal text-[#526575]">* Mã giảm giá sẽ được hệ thống xác thực và áp dụng khi xác nhận đặt phòng.</p>
+                  )}
                 </div>
                 <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-4.25">
                   <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4">
