@@ -12,6 +12,7 @@ const initialForm = {
 
 function AddStaffModal({ onClose, onCreate }) {
   const [form, setForm] = useState(initialForm);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -26,8 +27,9 @@ function AddStaffModal({ onClose, onCreate }) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submitting) return;
     const missingField = ['name', 'phone', 'email', 'identification'].find(
       (field) => !form[field].trim(),
     );
@@ -37,19 +39,24 @@ function AddStaffModal({ onClose, onCreate }) {
       input.reportValidity();
       return;
     }
-    onCreate({
-      ...form,
-      name: form.name.trim(),
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      identification: form.identification.trim(),
-      note: form.note.trim(),
-    });
+    setSubmitting(true);
+    try {
+      await onCreate({
+        ...form,
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        identification: form.identification.trim(),
+        note: form.note.trim(),
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputClass =
-    'h-10 w-full rounded-lg border border-[#DCECF8] bg-white px-4 text-sm font-normal text-[#526575] outline-none placeholder:text-[#526575]/80 focus:border-[#0D8BEA]';
-  const labelClass = 'flex min-w-0 flex-col gap-2 text-sm font-bold text-[#075A9C]';
+    'h-10 w-full rounded-lg border border-[#DCECF8] bg-white px-4 text-sm font-normal text-[#075A9C] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA]';
+  const labelClass = 'flex min-w-0 flex-col gap-2 text-sm font-semibold text-[#075A9C]';
 
   return (
     <div
@@ -64,8 +71,8 @@ function AddStaffModal({ onClose, onCreate }) {
         aria-labelledby="add-staff-title"
         className="flex max-h-[90vh] w-full max-w-[600px] flex-col rounded-xl bg-white px-6 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-[#DCECF8]">
-          <h2 id="add-staff-title" className="text-2xl font-bold text-[#075A9C]">
+        <header className="flex shrink-0 items-center justify-between border-b border-[#DCECF8] pb-3">
+          <h2 id="add-staff-title" className="text-[28px] font-bold leading-tight text-[#075A9C]">
             Thêm Nhân Viên Mới
           </h2>
           <button
@@ -152,14 +159,14 @@ function AddStaffModal({ onClose, onCreate }) {
                 value={form.note}
                 onChange={updateField}
                 placeholder="Nhập thông tin..."
-                className="h-20 w-full resize-y rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-normal text-[#526575] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA]"
+                className="h-20 w-full resize-y rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-normal text-[#075A9C] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA]"
               />
             </label>
             <div className="flex items-center gap-4 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] p-4 text-sm leading-5 text-[#075A9C]">
               <FiInfo aria-hidden="true" className="h-5 w-5 shrink-0" />
               <p>
-                Hệ thống sẽ tự động tạo tài khoản (Username là Email công việc) và gửi
-                link cài đặt mật khẩu qua Email.
+                Hệ thống sẽ tự động tạo tài khoản (đăng nhập bằng Email công việc) và
+                gửi mật khẩu tạm kèm link cài đặt mật khẩu qua Email.
               </p>
             </div>
           </div>
@@ -169,17 +176,18 @@ function AddStaffModal({ onClose, onCreate }) {
           <button
             type="button"
             onClick={onClose}
-            className="h-10 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF]"
+            className="h-10 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-semibold text-[#526575] hover:bg-[#E8F5FF]"
           >
             Hủy bỏ
           </button>
           <button
             type="submit"
             form="add-staff-form"
-            className="flex h-10 items-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
+            disabled={submitting}
+            className="flex h-10 items-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-semibold text-white hover:bg-[#075A9C] disabled:cursor-wait disabled:opacity-70"
           >
             <FiPlus aria-hidden="true" className="h-4 w-4" />
-            Tạo tài khoản
+            {submitting ? 'Đang tạo...' : 'Tạo tài khoản'}
           </button>
         </footer>
       </section>
