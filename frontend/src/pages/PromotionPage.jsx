@@ -13,7 +13,8 @@ import PromotionDetailDrawer from '../components/PromotionDetailDrawer';
 import { Navigate } from 'react-router-dom';
 import AddPromotionModal from '../components/AddPromotionModal';
 import EditPromotionModal from '../components/EditPromotionModal';
-import { getPromotionsAPI, savePromotionAPI } from '../services/promotionService';
+import SuspendPromotionModal from '../components/SuspendPromotionModal';
+import { getPromotionsAPI, savePromotionAPI, changePromotionStatusAPI, deletePromotionAPI } from '../services/promotionService';
 import { parsePromotionDate } from '../data/promotions';
 
 const pageSize = 10;
@@ -45,6 +46,10 @@ function PromotionPage() {
   const [endFilter, setEndFilter] = useState('');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState(null);
   const token = sessionStorage.getItem('roomToken');
   const [state, setState] = useState('loading');
@@ -113,6 +118,35 @@ function PromotionPage() {
     if (values.id == null) setPage(1);
   }
 
+  function ask(promotion, action) {
+    setActionError('');
+    setNotice('');
+    setConfirmation({ promotion, action });
+  }
+
+  async function confirmAction() {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
+    const { promotion, action } = confirmation;
+    try {
+      if (action === 'delete') {
+        await deletePromotionAPI(token, promotion.id);
+        setPromotions((rows) => rows.filter((row) => row.id !== promotion.id));
+        setSelectedId((current) => current === promotion.id ? null : current);
+      } else {
+        const status = await changePromotionStatusAPI(token, promotion.id, action === 'activate' ? 'Active' : 'Inactive');
+        setPromotions((rows) => rows.map((row) => row.id === promotion.id ? { ...row, status } : row));
+      }
+      setNotice(action === 'delete' ? 'Đã xóa mã ' + promotion.code : 'Đã cập nhật trạng thái mã ' + promotion.code);
+      setConfirmation(null);
+    } catch (error) {
+      setActionError(error.response?.data?.message || 'Không thực hiện được thao tác. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const exportCsv = () => {
     const headers = [
       'Mã khuyến mãi',
@@ -179,6 +213,7 @@ function PromotionPage() {
 
   return (
     <div className="space-y-6 pb-6">
+      {notice && <p role="status">{notice}</p>}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatisticCard
           label="TỔNG KHUYẾN MÃI"
@@ -279,7 +314,7 @@ function PromotionPage() {
         </header>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[930px] table-fixed border-collapse text-sm text-[#526575]">
+          <table className="w-full min-w-[1130px] table-fixed border-collapse text-sm text-[#526575]">
             <colgroup>
               <col className="w-[5%]" />
               <col className="w-[20%]" />
@@ -363,6 +398,12 @@ function PromotionPage() {
                         <button type="button" aria-label={`Sửa ${promotion.code}`}
                           onClick={(event) => { event.stopPropagation(); setEditor(promotion); }}
                           className="rounded px-2 py-1 text-[#075A9C]">Sửa</button>
+                        <button type="button" aria-label={`Đổi trạng thái ${promotion.code}`}
+                          onClick={(event) => { event.stopPropagation(); ask(promotion, isActive ? 'suspend' : 'activate'); }}
+                          className="rounded px-2 py-1 text-[#075A9C]">{isActive ? 'Tạm ngưng' : 'Kích hoạt'}</button>
+                        <button type="button" aria-label={`Xóa ${promotion.code}`}
+                          onClick={(event) => { event.stopPropagation(); ask(promotion, 'delete'); }}
+                          className="rounded px-2 py-1 text-red-700">Xóa</button>
                       </div>
                     </td>
                   </tr>
@@ -440,9 +481,12 @@ function PromotionPage() {
       {editor && (editor.id == null
         ? <AddPromotionModal promotions={promotions} onClose={() => setEditor(null)} onCreate={savePromotion} />
         : <EditPromotionModal promotion={editor} promotions={promotions} onClose={() => setEditor(null)} onSave={savePromotion} />)}
+      {confirmation && <SuspendPromotionModal promotion={confirmation.promotion} action={confirmation.action}
+        busy={busy} error={actionError} onCancel={() => { if (!busy) setConfirmation(null); }} onConfirm={confirmAction} />}
       {selectedPromotion && (
         <PromotionDetailDrawer
           promotion={selectedPromotion}
+          onToggleStatus={(promotion) => ask(promotion, promotion.status === 'Đang áp dụng' ? 'suspend' : 'activate')}
           onClose={() => setSelectedId(null)}
         />
       )}

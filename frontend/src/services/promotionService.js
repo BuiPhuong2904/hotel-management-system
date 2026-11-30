@@ -44,3 +44,16 @@ export async function savePromotionAPI(token, values) {
     : await apiClient.put(`/promotions/${values.id}`, body, config);
   return fromRow(response.data.data);
 }
+
+export async function changePromotionStatusAPI(token, id, status) {
+  await apiClient.patch(`/promotions/${id}/status`, { Status: status }, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return status === 'Active' ? 'Đang áp dụng' : 'Tạm ngưng';
+}
+
+export async function deletePromotionAPI(token, id) {
+  await apiClient.delete(`/promotions/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}

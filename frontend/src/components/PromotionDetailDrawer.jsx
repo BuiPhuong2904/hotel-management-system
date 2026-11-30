@@ -2,7 +2,7 @@ import { FiX } from 'react-icons/fi';
 
 const formatMoney = (value) => `${new Intl.NumberFormat('vi-VN').format(value)} đ`;
 
-function PromotionDetailDrawer({ promotion, onClose }) {
+function PromotionDetailDrawer({ promotion, onClose, onToggleStatus }) {
   if (!promotion) {
     return null;
   }
@@ -98,6 +98,10 @@ function PromotionDetailDrawer({ promotion, onClose }) {
         </div>
 
 
+        {onToggleStatus && <footer className="border-t py-4">
+          <button className="w-full rounded-lg border border-[#DCECF8] p-3 text-[#075A9C]"
+            onClick={() => onToggleStatus(promotion)}>{isActive ? 'Tạm ngưng chiến dịch' : 'Kích hoạt lại chiến dịch'}</button>
+        </footer>}
       </aside>
     </div>
   );
