@@ -1,8 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FiCalendar,
-  FiCheck,
-  FiChevronDown,
   FiClock,
   FiFileText,
   FiGlobe,
@@ -14,28 +12,16 @@ import {
   FiSettings,
 } from 'react-icons/fi';
 
-const initialSettings = {
-  hotelName: 'Grand Hotel Saigon',
-  timezone: 'GMT+7 (Hà Nội, Bằng Cốc)',
-  checkIn: '02:00 PM',
-  checkOut: '12:00 PM',
-  onlineDeposit: '30',
-  earlyCheckInFee: '30',
-  lateCheckOutFee: '30',
-  thirdGuestFee: '25',
-  foreignGuestMultiplier: '1.5',
-  vat: '8% (Theo nghị định giảm thuế)',
-};
+import { Navigate } from 'react-router-dom';
+import { getSettingsAPI } from '../services/settingService';
 
 function FormGroup({
   id,
   label,
   value,
-  onChange,
   helpText,
   icon: Icon,
   suffix,
-  options,
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -49,45 +35,9 @@ function FormGroup({
             className="pointer-events-none absolute left-3 h-4 w-4 shrink-0 text-[#526575]"
           />
         )}
-        {options ? (
-          <>
-            <select
-              id={id}
-              value={value}
-              onChange={onChange}
-              className={`h-full min-w-0 flex-1 appearance-none rounded-lg bg-transparent py-2 text-sm text-[#526575] outline-none ${
-                Icon ? 'pl-9' : 'pl-3'
-              } pr-9`}
-            >
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-            <FiChevronDown
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 h-4 w-4 text-[#526575]"
-            />
-          </>
-        ) : (
-          <>
-            <input
-              id={id}
-              type="text"
-              value={value}
-              onChange={onChange}
-              className={`h-full min-w-0 flex-1 rounded-lg bg-transparent py-2 text-sm text-[#526575] outline-none ${
-                Icon ? 'pl-9' : 'pl-3'
-              } ${suffix ? 'pr-2' : 'pr-3'}`}
-            />
-            {suffix && (
-              <span className="shrink-0 pr-3 text-xs text-[#526575]">
-                {suffix}
-              </span>
-            )}
-          </>
-        )}
+        <input id={id} type="text" value={value} readOnly
+          className={`h-full min-w-0 flex-1 rounded-lg bg-transparent py-2 text-sm text-[#526575] outline-none ${Icon ? 'pl-9' : 'pl-3'} pr-3`} />
+        {suffix && <span className="shrink-0 pr-3 text-xs text-[#526575]">{suffix}</span>}
       </div>
       {helpText && (
         <p className="text-xs leading-4 text-[#64748B]">{helpText}</p>
@@ -120,32 +70,53 @@ function SettingsCard({ children, icon, title, subtitle }) {
 }
 
 function SettingsPage() {
-  const [settings, setSettings] = useState(initialSettings);
-  const [savedSettings, setSavedSettings] = useState(initialSettings);
+  const [result, setResult] = useState(null);
+  const [state, setState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
+  const token = sessionStorage.getItem('roomToken');
 
-  const updateSetting = (key) => (event) => {
-    setSettings((current) => ({ ...current, [key]: event.target.value }));
-  };
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    getSettingsAPI(token, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      setResult(data);
+      setState('ready');
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      if (error.response?.status === 401) {
+        sessionStorage.removeItem('roomToken');
+        sessionStorage.removeItem('roomRole');
+        setState('login');
+      } else {
+        setState(error.response?.status === 403 ? 'forbidden' : 'error');
+      }
+    });
+    return () => controller.abort();
+  }, [token, attempt]);
 
-  const resetChanges = () => setSettings(savedSettings);
-  const saveChanges = (event) => {
-    event.preventDefault();
-    setSavedSettings(settings);
-  };
+  function reload() {
+    setState('loading');
+    setAttempt((value) => value + 1);
+  }
+
+  if (!token || state === 'login') return <Navigate to="/login?redirect=/settings" replace />;
+  if (state === 'loading') return <p role="status">Đang tải cấu hình…</p>;
+  if (state === 'forbidden') return <p role="alert">Tài khoản không có quyền đọc cấu hình. <a href="/login?redirect=/settings">Đăng nhập lại</a></p>;
+  if (state === 'error') return <p role="alert">Không tải được cấu hình khách sạn. <button onClick={reload}>Thử lại</button></p>;
+  const { settings, updatedAt } = result;
 
   const field = (key, props) => (
     <FormGroup
       key={key}
       id={`setting-${key}`}
       value={settings[key]}
-      onChange={updateSetting(key)}
       {...props}
     />
   );
 
   return (
-    <form
-      onSubmit={saveChanges}
+    <section
       className="flex w-full min-w-0 flex-1 flex-col gap-6"
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -155,23 +126,19 @@ function SettingsPage() {
         <div className="flex flex-wrap items-center justify-end gap-3">
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#F7FBFF] px-2 py-1 text-xs text-[#64748B]">
             <FiClock aria-hidden="true" className="h-3.5 w-3.5" />
-            Lần cập nhật cuối: 24/10/2026 14:15
+            {updatedAt ? `Lần cập nhật cuối: ${new Intl.DateTimeFormat('vi-VN', {
+              dateStyle: 'short', timeStyle: 'short', timeZone: settings.timezone,
+            }).format(updatedAt)}` : 'Chưa có thời gian cập nhật'}
           </span>
           <button
             type="button"
-            onClick={resetChanges}
+            onClick={reload}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#0D8BEA] bg-white px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#F7FBFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA]"
           >
             <FiRefreshCw aria-hidden="true" className="h-4 w-4" />
-            Hủy thay đổi
+            Tải lại cấu hình
           </button>
-          <button
-            type="submit"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] hover:bg-[#0878CB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA]"
-          >
-            <FiCheck aria-hidden="true" className="h-4 w-4" />
-            Lưu thay đổi
-          </button>
+
         </div>
       </header>
 
@@ -191,13 +158,8 @@ function SettingsPage() {
             {field('timezone', {
               label: 'Múi giờ vận hành',
               icon: FiGlobe,
-              options: [
-                'GMT+7 (Hà Nội, Bằng Cốc)',
-                'GMT+8 (Singapore)',
-                'UTC',
-              ],
               helpText:
-                'Áp dụng cho việc tính toán ca trực và tự động chốt ngày',
+                'Múi giờ IANA được lưu trong cấu hình khách sạn',
             })}
           </div>
         </SettingsCard>
@@ -257,17 +219,13 @@ function SettingsPage() {
             {field('vat', {
               label: 'Cấu hình Thuế GTGT (VAT) mặc định',
               icon: FiPercent,
-              options: [
-                '8% (Theo nghị định giảm thuế)',
-                '10% (Thuế suất tiêu chuẩn)',
-                '5%',
-              ],
-              helpText: 'Thuế suất tính trên hóa đơn điện tử VAT xuất cho khách',
+              suffix: '%',
+              helpText: 'Tỷ lệ VAT được lưu trong cấu hình khách sạn',
             })}
           </div>
         </SettingsCard>
       </div>
-    </form>
+    </section>
   );
 }
 

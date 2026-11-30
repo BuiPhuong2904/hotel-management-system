@@ -98,7 +98,7 @@ function LoginPage() {
     sessionStorage.removeItem('roomToken');
     sessionStorage.removeItem('roomRole');
     const destination = searchParams.get('redirect');
-    if (['/promotions', '/room-management'].includes(destination)) {
+    if (['/settings', '/promotions', '/room-management'].includes(destination)) {
       try {
         const { data } = await apiClient.post('/auth/login', { Username: username.trim(), Password: password });
         const { user, token } = data.data;
