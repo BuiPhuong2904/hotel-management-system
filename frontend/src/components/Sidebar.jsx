@@ -1,4 +1,6 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { logout } from '../services/authService';
+import { canAccessPath, useSession } from '../utils/auth';
 import {
   FiBarChart2,
   FiBookOpen,
@@ -28,6 +30,17 @@ const navigation = [
 
 function Sidebar({ mobileOpen = false, onNavigate }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const role = useSession()?.user.Role;
+  const visibleNavigation = navigation.filter(({ to }) => canAccessPath(role, to));
+  const canOpenSettings = canAccessPath(role, '/settings');
+
+  const handleLogout = () => {
+    onNavigate?.();
+    // logout() xóa phiên ngay lập tức; điều hướng cùng lúc để không bị ProtectedRoute chen vào
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <aside
@@ -37,7 +50,7 @@ function Sidebar({ mobileOpen = false, onNavigate }) {
     >
       <div>
         <Link
-          to="/dashboard"
+          to={visibleNavigation[0]?.to || '/bookings'}
           onClick={onNavigate}
           className="flex items-center gap-3 px-5 py-2"
         >
@@ -52,7 +65,7 @@ function Sidebar({ mobileOpen = false, onNavigate }) {
         </Link>
 
         <nav aria-label="Điều hướng chính" className="mt-4 flex flex-col gap-1 px-3">
-          {navigation.map(({ label, icon: Icon, to }) => {
+          {visibleNavigation.map(({ label, icon: Icon, to }) => {
             const active =
               (to === '/dashboard' &&
                 (pathname === '/' || pathname === '/dashboard')) ||
@@ -79,21 +92,24 @@ function Sidebar({ mobileOpen = false, onNavigate }) {
       </div>
 
       <div className="flex flex-col gap-2 border-t border-[#DCECF8] p-3">
-        <Link
-          to="/settings"
-          onClick={onNavigate}
-          className={`flex min-h-10 items-center gap-3 rounded px-3 py-2 text-sm transition-colors ${
-            pathname === '/settings'
-              ? 'bg-[#E8F5FF] font-semibold text-[#0D8BEA]'
-              : 'font-medium text-[#526575] hover:bg-[#F7FBFF]'
-          }`}
-        >
-          <FiSettings aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span>Cài đặt quy định</span>
-        </Link>
+        {canOpenSettings && (
+          <Link
+            to="/settings"
+            onClick={onNavigate}
+            className={`flex min-h-10 items-center gap-3 rounded px-3 py-2 text-sm transition-colors ${
+              pathname === '/settings'
+                ? 'bg-[#E8F5FF] font-semibold text-[#0D8BEA]'
+                : 'font-medium text-[#526575] hover:bg-[#F7FBFF]'
+            }`}
+          >
+            <FiSettings aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>Cài đặt quy định</span>
+          </Link>
+        )}
 
         <button
           type="button"
+          onClick={handleLogout}
           className="flex min-h-10 w-full items-center justify-between rounded-lg border border-[#D9534F] px-3 text-sm font-semibold text-[#D9534F] hover:bg-[#FDF2F2]"
         >
           <span className="flex items-center gap-2">

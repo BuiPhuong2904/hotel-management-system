@@ -23,6 +23,7 @@ import {
 } from 'react-icons/fi';
 import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
+import { logout as logoutSession } from '../services/authService';
 import ToastNotification from '../components/ToastNotification';
 
 const formatPrice = (price) => `${Number(price).toLocaleString('vi-VN')} đ`;
@@ -147,15 +148,8 @@ function BookingInfoPage() {
   };
 
   const logout = () => {
-    localStorage.removeItem('customerUser');
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        if (JSON.parse(storedUser)?.role === 'customer') localStorage.removeItem('user');
-      } catch (error) {
-        console.error('Không thể xác thực vai trò tài khoản đã lưu.', error);
-      }
-    }
+    // Thu hồi token ở backend và xóa phiên đăng nhập
+    logoutSession();
     setCustomer(null);
     setMenuOpen(false);
     navigate('/');

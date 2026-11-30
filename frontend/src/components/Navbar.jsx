@@ -1,8 +1,11 @@
 import { FiBell, FiChevronDown, FiMenu, FiX } from 'react-icons/fi';
 import { useLocation } from 'react-router-dom';
+import { useSession } from '../utils/auth';
+import { ROLE_LABELS } from '../utils/userMappers';
 
 function Navbar({ mobileOpen, onMenuClick }) {
   const { pathname } = useLocation();
+  const currentUser = useSession()?.user;
   const pageTitle =
     pathname === '/room-management'
       ? 'QUẢN LÝ PHÒNG'
@@ -62,11 +65,14 @@ function Navbar({ mobileOpen, onMenuClick }) {
         </button>
         <span className="hidden items-center gap-1.5 rounded-lg bg-[#E8F5FF] px-3 py-1.5 text-xs text-[#0D8BEA] sm:inline-flex">
           <span className="h-2 w-2 rounded-full bg-[#0D8BEA]" />
-          Quản trị viên / Lễ tân
+          {currentUser
+            ? `${currentUser.fullName} · ${ROLE_LABELS[currentUser.Role] || currentUser.Role}`
+            : 'Quản trị viên / Lễ tân'}
         </span>
         <button
           type="button"
           aria-label="Tài khoản người dùng"
+          title={currentUser?.username}
           className="flex items-center gap-2 rounded-lg p-1"
         >
           <img
