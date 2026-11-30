@@ -61,6 +61,7 @@ before(async () => {
 
   const app = express();
   app.use(express.json());
+  app.use('/api/v1/settings', require('../../routes/settingRoutes'));
   app.use('/api/v1/promotions', require('../../routes/promotionRoutes'));
   app.use('/api/v1/bookings', require('../../routes/bookingRoutes'));
   app.use('/api/v1/rooms', require('../../routes/roomRoutes'));
@@ -343,5 +344,63 @@ test('4.4: chỉ Admin được tạm ngưng và kích hoạt lại khuyến mã
   }
   for (const [id, expected] of [['invalid', 400], ['99999999', 404]]) {
     assert.equal((await request('PATCH', '/promotions/' + id + '/status', { token, body: { Status: 'Active' } })).status, expected);
+  }
+});
+
+
+test('6.1: cấu hình khách sạn, VAT, múi giờ và phân quyền', async () => {
+  const auth = { token: adminToken };
+  const read = async () => {
+    const result = await request('GET', '/settings', auth);
+    assert.equal(result.status, 200);
+    return Object.fromEntries(result.body.data.map((row) => [row.SettingKey, row.SettingValue]));
+  };
+  const initial = await read();
+  assert.equal(initial.HotelName, 'Grand Hotel Saigon');
+  assert.equal(initial.HotelTimezone, 'Asia/Ho_Chi_Minh');
+  assert.equal(initial.VATRate, '0.08');
+  assert.equal((await request('GET', '/settings')).status, 401);
+  assert.equal((await request('GET', '/settings', { token: staffToken })).status, 200);
+  const put = (key, value, token = adminToken) =>
+    request('PUT', '/settings/' + key, { token, body: { value } });
+  for (const token of [undefined, staffToken, customerToken]) {
+    const response = await request('PUT', '/settings/VATRate', { token, body: { value: 0.1 } });
+    assert.equal(response.status, token ? 403 : 401);
+  }
+  for (const [key, value, expected] of [
+    ['HotelName', '  Khách sạn thử 6.1  ', 'Khách sạn thử 6.1'],
+    ['HotelTimezone', 'Asia/Singapore', 'Asia/Singapore'],
+    ['VATRate', 0.1, '0.1'], ['VATRate', 0, '0'], ['VATRate', 1, '1'],
+    ['StandardCheckInTime', '9:05', '09:05'], ['StandardCheckOutTime', '11:30', '11:30'],
+    ['SurchargeThirdGuestRate', 0.2, '0.2'], ['EarlyCheckInSurchargeRate', 0.1, '0.1'],
+    ['LateCheckOutSurchargeRate', 0.1, '0.1'], ['MinDepositRateOnline', 0.5, '0.5'],
+    ['ForeignerCoefficient', 2, '2'],
+  ]) {
+    const response = await put(key, value);
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.data.SettingValue, expected);
+    assert.equal((await read())[key], expected);
+    assert.equal((await put(key, value)).status, 200);
+  }
+  for (const [key, value] of [
+    ['HotelName', ' '], ['HotelName', 'x'.repeat(101)], ['HotelName', 123],
+    ['HotelTimezone', 'Invalid/Nowhere'], ['HotelTimezone', 7], ['HotelTimezone', ''],
+    ['VATRate', -0.1], ['VATRate', 1.1], ['VATRate', 'abc'], ['VATRate', ''],
+    ['VATRate', null], ['VATRate', true], ['VATRate', [0.1]], ['VATRate', {}],
+    ['StandardCheckInTime', '24:00'], ['StandardCheckOutTime', '12:60'],
+    ['SurchargeThirdGuestRate', 2], ['ForeignerCoefficient', 0.5],
+  ]) {
+    const before = await read();
+    assert.equal((await put(key, value)).status, 400);
+    assert.deepEqual(await read(), before);
+  }
+  assert.equal((await put('UnknownSetting', 'x')).status, 404);
+  for (const [key, value] of Object.entries(initial)) {
+    assert.equal((await put(key, value)).status, 200);
+  }
+  const restored = await read();
+  for (const [key, value] of Object.entries(initial)) {
+    if (Number.isFinite(Number(value))) assert.equal(Number(restored[key]), Number(value));
+    else assert.equal(restored[key], value);
   }
 });
