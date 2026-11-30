@@ -11,12 +11,13 @@ import {
   FiLogIn,
   FiLock,
   FiPhone,
-  FiShield,
   FiSmartphone,
-  FiUser,
 } from 'react-icons/fi';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import { getErrorMessage } from '../services/apiClient';
+import { login } from '../services/authService';
+import { resolvePostLoginPath } from '../utils/auth';
 
 const hotelBenefits = [
   {
@@ -36,30 +37,42 @@ const hotelBenefits = [
   },
 ];
 
+// Tài khoản mẫu trong database/Hotel_Management.sql (mật khẩu trùng tên đăng nhập).
+// Chỉ có khi chạy `npm run dev`: lúc build, import.meta.env.DEV = false nên danh sách rỗng
+// và các tên đăng nhập này không nằm trong file build.
+const DEMO_ACCOUNTS = import.meta.env.DEV
+  ? [
+      { label: 'Admin', username: 'admin' },
+      { label: 'Lễ tân', username: 'letan1' },
+      { label: 'Khách hàng', username: 'khach_nguyenvana' },
+    ]
+  : [];
+
 function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
   const timeoutRef = useRef(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
-    if (!searchParams.get('redirect')?.startsWith('/booking')) return undefined;
+    const message =
+      searchParams.get('reason') === 'expired'
+        ? 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại'
+        : searchParams.get('redirect')?.startsWith('/booking')
+          ? 'Vui lòng đăng nhập để tiếp tục hoàn tất đặt phòng'
+          : null;
+    if (!message) return undefined;
     const timer = window.setTimeout(() => {
-      setToast({ message: 'Vui lòng đăng nhập để tiếp tục hoàn tất đặt phòng', type: 'error' });
+      setToast({ message, type: 'error' });
     }, 0);
     return () => window.clearTimeout(timer);
   }, [searchParams]);
 
-  const getCustomerDestination = () => {
-    const redirect = searchParams.get('redirect');
-    return redirect?.startsWith('/') && !redirect.startsWith('//')
-      ? redirect
-      : '/customer';
-  };
   const registerLink = searchParams.has('redirect')
     ? `/register?${new URLSearchParams({ redirect: searchParams.get('redirect') }).toString()}`
     : '/register';
@@ -83,65 +96,49 @@ function LoginPage() {
     }, destination ? 800 : 3000);
   };
 
+  const submitLogin = async (identifier, secret) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const user = await login({ username: identifier, password: secret, rememberMe });
+      notify(
+        `Đăng nhập thành công! Xin chào ${user.FullName}.`,
+        'success',
+        resolvePostLoginPath(user.Role, searchParams.get('redirect')),
+      );
+    } catch (error) {
+      setPassword('');
+      notify(getErrorMessage(error, 'Đăng nhập thất bại, vui lòng thử lại.'), 'error');
+      setSubmitting(false);
+    }
+  };
+
   const handleLogin = (event) => {
     event.preventDefault();
-
-    if (!username.trim() || !password.trim()) {
+    if (!username.trim() || !password) {
       notify(
         'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!',
         'error',
       );
       return;
     }
-
-    const isStaff = /admin|staff/i.test(username);
-    const role = isStaff ? 'staff' : 'customer';
-    let customer = { role, name: username.trim(), fullName: username.trim() };
-    if (role === 'customer') {
-      try {
-        const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-        const registered = Array.isArray(registeredUsers)
-          ? registeredUsers.find((item) => item.username === username.trim())
-          : null;
-        if (registered) customer = registered;
-      } catch (error) {
-        console.error('Không thể đọc tài khoản khách hàng đã đăng ký.', error);
-      }
-      localStorage.setItem('customerUser', JSON.stringify(customer));
-    }
-    localStorage.setItem('user', JSON.stringify(customer));
-    notify(
-      'Đăng nhập thành công!',
-      'success',
-      isStaff ? '/dashboard' : getCustomerDestination(),
-    );
+    submitLogin(username.trim(), password);
   };
 
-  const enterDemo = (role) => {
-    const isStaff = role === 'staff';
-    const name = isStaff ? 'Quản trị viên' : 'Nguyễn Minh Anh';
-    const customer = isStaff
-      ? { role, name }
-      : { role: 'customer', name, fullName: name, phone: '0912399121', email: 'minhanh.nguyen@email.com' };
-
-    if (!isStaff) localStorage.setItem('customerUser', JSON.stringify(customer));
-    localStorage.setItem('user', JSON.stringify(customer));
-    notify(
-      isStaff
-        ? 'Đang truy cập giao diện Quản trị viên...'
-        : 'Đang truy cập giao diện Khách hàng...',
-      'success',
-      isStaff ? '/dashboard' : getCustomerDestination(),
-    );
+  // Điền sẵn tài khoản mẫu vào form rồi đăng nhập luôn
+  const loginAsDemo = (account) => {
+    setUsername(account.username);
+    setPassword(account.username);
+    submitLogin(account.username, account.username);
   };
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-[#F8FAFC] lg:flex-row">
+    <div className="flex min-h-screen w-full flex-col bg-[#F7FBFF] lg:flex-row">
       <section
         className="flex min-h-170 w-full flex-col justify-between bg-[#075A9C] bg-cover bg-center p-8 lg:min-h-screen lg:w-1/2 lg:p-12"
         style={{
           backgroundImage:
-            "linear-gradient(125deg, rgb(7 90 156 / 88%), rgb(10 77 130 / 92%)), url('/images/login-hotel.jpeg')",
+            "linear-gradient(125deg, rgb(7 90 156 / 92%) 0%, rgb(7 90 156 / 86%) 55%, rgb(13 139 234 / 78%) 100%), url('/images/login-hotel.jpeg')",
         }}
       >
         <header className="flex items-center gap-3.5">
@@ -149,8 +146,8 @@ function LoginPage() {
             <FiHome aria-hidden="true" className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold text-white">GRAND HOTEL</h1>
-            <p className="text-xs text-blue-100">
+            <p className="text-2xl font-extrabold tracking-wide text-white">GRAND HOTEL</p>
+            <p className="text-sm text-[#E8F5FF]">
               Nghỉ dưỡng Đẳng cấp &amp; Dịch vụ Tận tâm
             </p>
           </div>
@@ -158,10 +155,10 @@ function LoginPage() {
 
         <div className="my-12 flex flex-col gap-6 lg:my-0">
           <div className="space-y-3">
-            <h2 className="text-4xl font-bold text-white">
+            <h1 className="text-[40px] font-extrabold leading-tight text-balance text-white xl:text-5xl">
               Chào mừng đến với Grand Hotel
-            </h2>
-            <p className="max-w-2xl text-xl leading-relaxed text-blue-100">
+            </h1>
+            <p className="max-w-2xl text-base leading-relaxed text-[#E8F5FF]">
               Trải nghiệm không gian lưu trú sang trọng, đặt phòng trực tuyến
               dễ dàng và tận hưởng trọn vẹn các đặc quyền dành riêng cho thành viên.
             </p>
@@ -174,10 +171,10 @@ function LoginPage() {
                 className="rounded-xl border border-white/20 bg-white/10 p-4 text-white backdrop-blur-sm"
               >
                 <span className="mb-3 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
-                  <Icon aria-hidden="true" className="h-4 w-4" />
+                  <Icon aria-hidden="true" className="h-4 w-4 text-[#FFC542]" />
                 </span>
-                <h3 className="mb-1 text-sm font-bold">{title}</h3>
-                <p className="text-xs leading-relaxed text-blue-100">
+                <h2 className="mb-1 text-base font-semibold">{title}</h2>
+                <p className="text-sm leading-relaxed text-[#E8F5FF]">
                   {description}
                 </p>
               </article>
@@ -185,7 +182,7 @@ function LoginPage() {
           </div>
         </div>
 
-        <footer className="flex flex-wrap justify-between gap-3 border-t border-white/15 pt-5 text-xs text-blue-200">
+        <footer className="flex flex-wrap justify-between gap-3 border-t border-white/15 pt-5 text-sm text-[#DCECF8]">
           <p>
             Hotline hỗ trợ 24/7: <strong>1900 6868</strong> • © 2026 Grand Hotel
           </p>
@@ -193,11 +190,11 @@ function LoginPage() {
         </footer>
       </section>
 
-      <section className="flex min-h-screen w-full flex-col justify-between bg-[#F8FAFC] p-6 lg:w-1/2 lg:p-12">
+      <section className="flex min-h-screen w-full flex-col justify-between bg-[#F7FBFF] p-6 lg:w-1/2 lg:p-12">
         <div>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#64748B] hover:text-[#075A9C]"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#526575] hover:text-[#075A9C]"
           >
             <FiArrowLeft aria-hidden="true" className="h-4 w-4" />
             Quay lại trang chủ
@@ -206,7 +203,7 @@ function LoginPage() {
 
         <main className="my-auto mx-auto w-full max-w-md py-8">
           <div className="rounded-2xl border border-[#DCECF8] bg-white p-8 shadow-[0_4px_8px_rgba(7,90,156,0.06)]">
-            <h2 className="mb-6 text-center text-2xl font-bold text-[#075A9C]">
+            <h2 className="mb-6 text-center text-[28px] font-bold leading-tight text-[#075A9C]">
               Đăng nhập
             </h2>
 
@@ -214,14 +211,14 @@ function LoginPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="username"
-                  className="block text-sm font-bold text-[#075A9C]"
+                  className="block text-sm font-semibold text-[#075A9C]"
                 >
                   TÊN ĐĂNG NHẬP <span className="text-[#D9534F]">*</span>
                 </label>
                 <div className="flex h-10 items-center gap-3 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA] focus-within:ring-1 focus-within:ring-[#0D8BEA]">
                   <FiAtSign
                     aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-[#64748B]"
+                    className="h-4 w-4 shrink-0 text-[#526575]"
                   />
                   <input
                     id="username"
@@ -230,8 +227,8 @@ function LoginPage() {
                     autoComplete="username"
                     value={username}
                     onChange={(event) => setUsername(event.target.value)}
-                    placeholder="Nhập tên tài khoản hoặc email..."
-                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#526575] outline-none placeholder:text-[#64748B]"
+                    placeholder="Tên đăng nhập, email hoặc số điện thoại..."
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#526575]"
                   />
                 </div>
               </div>
@@ -239,14 +236,14 @@ function LoginPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="password"
-                  className="block text-sm font-bold text-[#075A9C]"
+                  className="block text-sm font-semibold text-[#075A9C]"
                 >
                   MẬT KHẨU <span className="text-[#D9534F]">*</span>
                 </label>
                 <div className="flex h-10 items-center gap-3 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA] focus-within:ring-1 focus-within:ring-[#0D8BEA]">
                   <FiLock
                     aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-[#64748B]"
+                    className="h-4 w-4 shrink-0 text-[#526575]"
                   />
                   <input
                     id="password"
@@ -256,13 +253,13 @@ function LoginPage() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="Nhập mật khẩu..."
-                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#526575] outline-none placeholder:text-[#64748B]"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#526575]"
                   />
                   <button
                     type="button"
                     aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                     onClick={() => setShowPassword((visible) => !visible)}
-                    className="shrink-0 text-[#64748B] hover:text-[#075A9C]"
+                    className="shrink-0 text-[#526575] hover:text-[#075A9C]"
                   >
                     {showPassword ? (
                       <FiEyeOff aria-hidden="true" className="h-4 w-4" />
@@ -274,7 +271,7 @@ function LoginPage() {
               </div>
 
               <div className="flex items-center justify-between gap-3 text-sm">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-[#64748B]">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[#526575]">
                   <input
                     type="checkbox"
                     checked={rememberMe}
@@ -294,14 +291,15 @@ function LoginPage() {
 
               <button
                 type="submit"
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C]"
+                disabled={submitting}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-base font-semibold text-white hover:bg-[#075A9C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C] disabled:cursor-wait disabled:opacity-70"
               >
-                Đăng nhập
+                {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
                 <FiLogIn aria-hidden="true" className="h-4 w-4" />
               </button>
             </form>
 
-            <div className="my-4 flex items-center gap-3 text-xs text-[#64748B]">
+            <div className="my-4 flex items-center gap-3 text-sm text-[#526575]">
               <span className="h-px flex-1 bg-[#DCECF8]" />
               <span>Hoặc</span>
               <span className="h-px flex-1 bg-[#DCECF8]" />
@@ -310,57 +308,61 @@ function LoginPage() {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
+                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#075A9C] hover:bg-[#F7FBFF]"
               >
                 <FcGoogle aria-hidden="true" className="h-4 w-4" />
                 Google
               </button>
               <button
                 type="button"
-                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#64748B] hover:bg-[#F8FAFC]"
+                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#526575] hover:bg-[#F7FBFF]"
               >
                 <FiPhone aria-hidden="true" className="h-4 w-4" />
                 OTP qua SĐT
               </button>
             </div>
 
-            <p className="mt-6 border-t border-[#DCECF8] pt-5 text-center text-sm text-[#64748B]">
+            <p className="mt-6 border-t border-[#DCECF8] pt-5 text-center text-sm text-[#526575]">
               Bạn là khách hàng mới?{' '}
               <Link
                 to={registerLink}
-                className="font-bold text-[#0D8BEA] hover:underline"
+                className="font-semibold text-[#0D8BEA] hover:underline"
               >
                 Đăng ký tài khoản
               </Link>
             </p>
-          </div>
 
-          <div className="mx-auto mt-4 w-full max-w-md rounded-xl border border-dashed border-[#0D8BEA]/50 bg-[#F0F7FF] p-3.5">
-            <h3 className="mb-2 text-center text-[11px] font-semibold text-[#075A9C]">
-              Chế độ Demo (Chưa kết nối CSDL):
-            </h3>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => enterDemo('customer')}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#0D8BEA] bg-white px-2 text-xs font-bold text-[#0D8BEA] hover:bg-[#EAF5FF]"
+            {import.meta.env.DEV && (
+              <section
+                aria-labelledby="demo-login-title"
+                className="mt-5 rounded-xl border border-dashed border-[#0D8BEA]/40 bg-[#F7FBFF] p-4"
               >
-                <FiUser aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Vào trang Khách hàng
-              </button>
-              <button
-                type="button"
-                onClick={() => enterDemo('staff')}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#075A9C] px-2 text-xs font-bold text-white hover:bg-[#075A9C]/90"
-              >
-                <FiShield aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Vào trang Nhân viên
-              </button>
-            </div>
+                <h3 id="demo-login-title" className="text-sm font-semibold text-[#075A9C]">
+                  Đăng nhập demo
+                </h3>
+                <p className="mt-1 text-sm text-[#526575]">
+                  Dùng tài khoản mẫu (mật khẩu trùng tên đăng nhập). Chỉ hiện khi chạy dev.
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {DEMO_ACCOUNTS.map((account) => (
+                    <button
+                      key={account.username}
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => loginAsDemo(account)}
+                      title={`Đăng nhập bằng ${account.username}`}
+                      className="h-10 rounded-lg border border-[#DCECF8] bg-white px-2 text-sm font-semibold text-[#075A9C] hover:bg-[#E8F5FF] disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {account.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         </main>
 
-        <p className="text-center text-xs text-[#64748B]">
+        <p className="text-center text-sm text-[#526575]">
           Nhân sự khách sạn vui lòng sử dụng tài khoản công vụ được cấp bởi Ban Quản lý.
         </p>
       </section>

@@ -14,15 +14,25 @@ import {
   FiEye,
   FiEyeOff,
 } from 'react-icons/fi';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import { getErrorMessage } from '../services/apiClient';
+import {
+  requestPasswordReset,
+  resetPassword,
+  verifyResetOtp,
+  verifyResetToken,
+} from '../services/authService';
+
+const MIN_PASSWORD_LENGTH = 8;
+const DEFAULT_RESEND_SECONDS = 60;
 
 const securityBenefits = [
   {
     icon: FiShield,
     title: 'Xác thực an toàn',
     description:
-      'Gửi mã OTP xác minh danh tính qua Số điện thoại hoặc Email chính chủ trong tích tắc.',
+      'Gửi mã OTP và liên kết xác minh danh tính tới Email chính chủ của tài khoản trong tích tắc.',
   },
   {
     icon: FiLock,
@@ -51,11 +61,11 @@ function FormField({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-bold text-[#075A9C]">
+      <label htmlFor={id} className="block text-sm font-semibold text-[#075A9C]">
         {label} <span className="text-[#D9534F]">*</span>
       </label>
       <div className="flex h-10 items-center gap-3 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA] focus-within:ring-1 focus-within:ring-[#0D8BEA]">
-        <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-[#64748B]" />
+        <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-[#526575]" />
         <input
           id={id}
           name={id}
@@ -64,7 +74,7 @@ function FormField({
           onChange={onChange}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#526575] outline-none placeholder:text-[#64748B]"
+          className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#526575]"
         />
         {action}
       </div>
@@ -80,9 +90,14 @@ function ForgotPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [toast, setToast] = useState(null);
   const timeoutRef = useRef(null);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkToken = searchParams.get('token');
 
   useEffect(
     () => () => {
@@ -90,6 +105,36 @@ function ForgotPasswordPage() {
     },
     [],
   );
+
+  // Mở từ liên kết trong email: kiểm tra token rồi chuyển thẳng tới bước đặt mật khẩu
+  useEffect(() => {
+    if (!linkToken) return undefined;
+    let ignore = false;
+    verifyResetToken(linkToken)
+      .then(() => {
+        if (ignore) return;
+        setResetToken(linkToken);
+        setStep(3);
+      })
+      .catch((error) => {
+        if (ignore) return;
+        setToast({ message: getErrorMessage(error), type: 'error' });
+        setStep(1);
+      })
+      .finally(() => {
+        if (!ignore) setSearchParams({}, { replace: true });
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [linkToken, setSearchParams]);
+
+  // Đếm ngược thời gian được gửi lại mã OTP
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const timer = window.setTimeout(() => setResendIn((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendIn]);
 
   const notify = (message, type = 'error', destination) => {
     window.clearTimeout(timeoutRef.current);
@@ -103,15 +148,35 @@ function ForgotPasswordPage() {
     }, destination ? 1000 : 3000);
   };
 
+  // Gọi API và luôn tắt trạng thái đang xử lý
+  const runRequest = async (request) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await request();
+    } catch (error) {
+      notify(getErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const sendOtp = () =>
+    runRequest(async () => {
+      const result = await requestPasswordReset(contact.trim());
+      setResendIn(result.data?.resendAfterSeconds ?? DEFAULT_RESEND_SECONDS);
+      setOtp('');
+      notify(result.message, 'success');
+      setStep(2);
+    });
+
   const handleSendOtp = (event) => {
     event.preventDefault();
     if (!contact.trim()) {
-      notify('Vui lòng nhập Số điện thoại hoặc Email đã đăng ký!');
+      notify('Vui lòng nhập Email, Số điện thoại hoặc Tên đăng nhập đã đăng ký!');
       return;
     }
-
-    notify('Mã OTP giả lập của bạn là: 123456', 'success');
-    setStep(2);
+    sendOtp();
   };
 
   const handleVerifyOtp = (event) => {
@@ -121,14 +186,18 @@ function ForgotPasswordPage() {
       return;
     }
 
-    notify('Xác thực mã OTP thành công!', 'success');
-    setStep(3);
+    runRequest(async () => {
+      const token = await verifyResetOtp(contact.trim(), otp);
+      setResetToken(token);
+      notify('Xác thực mã OTP thành công!', 'success');
+      setStep(3);
+    });
   };
 
   const handleUpdatePassword = (event) => {
     event.preventDefault();
-    if (password.length < 6) {
-      notify('Mật khẩu phải có tối thiểu 6 ký tự!');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      notify(`Mật khẩu phải có tối thiểu ${MIN_PASSWORD_LENGTH} ký tự!`);
       return;
     }
     if (password !== confirmPassword) {
@@ -136,24 +205,29 @@ function ForgotPasswordPage() {
       return;
     }
 
-    notify(
-      'Cập nhật mật khẩu thành công! Đang chuyển về trang đăng nhập...',
-      'success',
-      '/login',
-    );
+    runRequest(async () => {
+      await resetPassword(resetToken, password);
+      notify(
+        'Cập nhật mật khẩu thành công! Đang chuyển về trang đăng nhập...',
+        'success',
+        '/login',
+      );
+    });
   };
 
   const stepLabels = ['Thông tin', 'Xác thực OTP', 'Mật khẩu mới'];
+  const submitClass =
+    'flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-base font-semibold text-white hover:bg-[#075A9C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C] disabled:cursor-wait disabled:opacity-70';
   const passwordHasLettersAndNumbers =
     /[A-Za-z]/.test(password) && /\d/.test(password);
 
   return (
-    <div className="flex min-h-screen w-full flex-col overflow-y-scroll bg-[#F8FAFC] lg:flex-row">
+    <div className="flex min-h-screen w-full flex-col overflow-y-scroll bg-[#F7FBFF] lg:flex-row">
       <section
         className="flex min-h-[680px] w-full flex-col justify-between bg-[#075A9C] bg-cover bg-center p-8 lg:sticky lg:top-0 lg:h-screen lg:w-1/2 lg:p-12"
         style={{
           backgroundImage:
-            "linear-gradient(125deg, rgb(7 90 156 / 88%), rgb(10 77 130 / 92%)), url('/images/login-hotel.jpeg')",
+            "linear-gradient(125deg, rgb(7 90 156 / 92%) 0%, rgb(7 90 156 / 86%) 55%, rgb(13 139 234 / 78%) 100%), url('/images/login-hotel.jpeg')",
         }}
       >
         <header className="flex items-center gap-3.5">
@@ -161,8 +235,8 @@ function ForgotPasswordPage() {
             <FiHome aria-hidden="true" className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold text-white">GRAND HOTEL</h1>
-            <p className="text-xs text-blue-100">
+            <p className="text-2xl font-extrabold tracking-wide text-white">GRAND HOTEL</p>
+            <p className="text-sm text-[#E8F5FF]">
               Nghỉ dưỡng Đẳng cấp &amp; Dịch vụ Tận tâm
             </p>
           </div>
@@ -170,10 +244,10 @@ function ForgotPasswordPage() {
 
         <div className="my-12 flex flex-col gap-6 lg:my-0">
           <div className="space-y-3">
-            <h2 className="text-4xl font-bold text-white">
+            <h1 className="text-[40px] font-extrabold leading-tight text-balance text-white xl:text-5xl">
               Bảo mật tài khoản của bạn
-            </h2>
-            <p className="text-xl leading-relaxed text-blue-100">
+            </h1>
+            <p className="text-base leading-relaxed text-[#E8F5FF]">
               Hệ thống xác thực đa lớp của Grand Hotel giúp bảo vệ thông tin lưu
               trú và các đặc quyền thành viên của bạn một cách an toàn tuyệt đối.
             </p>
@@ -186,11 +260,11 @@ function ForgotPasswordPage() {
                 className="flex items-start gap-3.5 rounded-xl border border-white/20 bg-white/10 p-4 text-white backdrop-blur-sm"
               >
                 <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15">
-                  <Icon aria-hidden="true" className="h-4 w-4" />
+                  <Icon aria-hidden="true" className="h-4 w-4 text-[#FFC542]" />
                 </span>
                 <div>
-                  <h3 className="mb-1 text-sm font-bold">{title}</h3>
-                  <p className="text-xs leading-relaxed text-blue-100">
+                  <h2 className="mb-1 text-base font-semibold">{title}</h2>
+                  <p className="text-sm leading-relaxed text-[#E8F5FF]">
                     {description}
                   </p>
                 </div>
@@ -199,7 +273,7 @@ function ForgotPasswordPage() {
           </div>
         </div>
 
-        <footer className="flex flex-wrap justify-between gap-3 border-t border-white/15 pt-5 text-xs text-blue-200">
+        <footer className="flex flex-wrap justify-between gap-3 border-t border-white/15 pt-5 text-sm text-[#DCECF8]">
           <p>
             Hotline hỗ trợ 24/7: <strong>1900 6868</strong> • © 2026 Grand Hotel
           </p>
@@ -207,11 +281,11 @@ function ForgotPasswordPage() {
         </footer>
       </section>
 
-      <section className="flex min-h-screen w-full flex-col justify-between bg-[#F8FAFC] p-8 lg:w-1/2 lg:p-12">
+      <section className="flex min-h-screen w-full flex-col justify-between bg-[#F7FBFF] p-8 lg:w-1/2 lg:p-12">
         <div>
           <Link
             to="/login"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#64748B] hover:text-[#075A9C]"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#526575] hover:text-[#075A9C]"
           >
             <FiArrowLeft aria-hidden="true" className="h-4 w-4" />
             Quay lại Đăng nhập
@@ -227,14 +301,14 @@ function ForgotPasswordPage() {
                 const isActive = step === stepNumber;
                 return (
                   <div key={label} className="contents">
-                    <div className="flex w-24 flex-col items-center gap-1.5 text-center">
+                    <div className="flex w-28 flex-col items-center gap-1.5 text-center">
                       <span
                         aria-current={isActive ? 'step' : undefined}
                         aria-label={`${label}${isComplete ? ', hoàn thành' : ''}`}
-                        className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold ${
+                        className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-semibold ${
                           isActive || isComplete
                             ? 'border-[#0D8BEA] bg-[#0D8BEA] text-white'
-                            : 'border-[#DCECF8] bg-[#F8FAFC] text-[#64748B]'
+                            : 'border-[#DCECF8] bg-[#F7FBFF] text-[#526575]'
                         }`}
                       >
                         {isComplete ? (
@@ -244,8 +318,8 @@ function ForgotPasswordPage() {
                         )}
                       </span>
                       <span
-                        className={`whitespace-nowrap text-xs ${
-                          isActive ? 'font-medium text-[#0D8BEA]' : 'text-[#64748B]'
+                        className={`whitespace-nowrap text-sm ${
+                          isActive ? 'font-semibold text-[#0D8BEA]' : 'text-[#526575]'
                         }`}
                       >
                         {label}
@@ -269,12 +343,12 @@ function ForgotPasswordPage() {
           <div className="rounded-2xl border border-[#DCECF8] bg-white p-8 shadow-[0_4px_8px_rgba(7,90,156,0.06)] sm:p-10">
             {step === 1 && (
               <>
-                <h2 className="text-2xl font-bold text-[#075A9C]">
+                <h2 className="text-[28px] font-bold leading-tight text-[#075A9C]">
                   Khôi phục mật khẩu
                 </h2>
-                <p className="mt-1.5 mb-6 text-sm text-[#64748B]">
-                  Vui lòng nhập Số điện thoại hoặc Email bạn đã đăng ký trên hệ
-                  thống Grand Hotel.
+                <p className="mt-1.5 mb-6 text-sm text-[#526575]">
+                  Vui lòng nhập Số điện thoại, Email hoặc Tên đăng nhập bạn đã
+                  đăng ký trên hệ thống Grand Hotel.
                 </p>
                 <form onSubmit={handleSendOtp}>
                   <FormField
@@ -286,19 +360,20 @@ function ForgotPasswordPage() {
                     placeholder="Ví dụ: 0912839123 hoặc minhanh@gmail.com"
                     autoComplete="username"
                   />
-                  <p className="mt-2 flex items-center gap-1.5 text-xs text-[#64748B]">
+                  <p className="mt-2 flex items-center gap-1.5 text-sm text-[#526575]">
                     <FiInfo
                       aria-hidden="true"
-                      className="h-3 w-3 shrink-0 text-[#0D8BEA]"
+                      className="h-4 w-4 shrink-0 text-[#0D8BEA]"
                     />
-                    Hệ thống sẽ gửi mã số xác thực gồm 6 chữ số đến thông tin này.
+                    Mã xác thực gồm 6 chữ số sẽ được gửi tới email đăng ký của tài khoản.
                   </p>
                   <button
                     type="submit"
-                    className="mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C]"
+                    disabled={submitting}
+                    className={`mt-6 ${submitClass}`}
                   >
                     <FiSend aria-hidden="true" className="h-4 w-4" />
-                    Gửi mã xác thực
+                    {submitting ? 'Đang gửi...' : 'Gửi mã xác thực'}
                   </button>
                 </form>
               </>
@@ -306,20 +381,21 @@ function ForgotPasswordPage() {
 
             {step === 2 && (
               <>
-                <h2 className="text-2xl font-bold text-[#075A9C]">
+                <h2 className="text-[28px] font-bold leading-tight text-[#075A9C]">
                   Xác thực danh tính
                 </h2>
-                <p className="mt-1.5 text-sm text-[#64748B]">
-                  Mã xác thực gồm 6 chữ số đã được gửi tới
+                <p className="mt-1.5 text-sm text-[#526575]">
+                  Nếu thông tin hợp lệ, mã xác thực gồm 6 chữ số đã được gửi tới
+                  email đăng ký của tài khoản
                 </p>
-                <p className="mt-1 break-all text-sm font-bold text-[#0D8BEA]">
+                <p className="mt-1 break-all text-sm font-semibold text-[#0D8BEA]">
                   {contact}
                 </p>
 
                 <form onSubmit={handleVerifyOtp}>
                   <label
                     htmlFor="otp"
-                    className="mt-6 mb-2 block text-center text-sm font-bold text-[#075A9C]"
+                    className="mt-6 mb-2 block text-center text-sm font-semibold text-[#075A9C]"
                   >
                     NHẬP MÃ XÁC THỰC OTP{' '}
                     <span className="text-[#D9534F]">*</span>
@@ -336,41 +412,44 @@ function ForgotPasswordPage() {
                       setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))
                     }
                     placeholder="- - - - - -"
-                    className="h-12 w-full rounded-xl border border-[#DCECF8] bg-white text-center text-lg font-bold tracking-[0.5em] text-[#526575] outline-none placeholder:text-[#64748B] focus:border-[#0D8BEA] focus:ring-1 focus:ring-[#0D8BEA]"
+                    className="h-12 w-full rounded-xl border border-[#DCECF8] bg-white text-center text-xl font-semibold tracking-[0.5em] text-[#075A9C] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA] focus:ring-1 focus:ring-[#0D8BEA]"
                   />
-                  <div className="mt-2.5 flex justify-between gap-3 text-xs text-[#64748B]">
-                    <span>Không nhận được mã?</span>
+                  <div className="mt-2.5 flex justify-between gap-3 text-sm text-[#526575]">
+                    <span>Không nhận được mã? Kiểm tra cả hộp thư Spam.</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        notify('Đã gửi lại mã OTP mới (123456)!', 'success')
-                      }
-                      className="shrink-0 font-semibold text-[#0D8BEA] hover:underline"
+                      onClick={sendOtp}
+                      disabled={resendIn > 0 || submitting}
+                      className="shrink-0 font-semibold text-[#0D8BEA] hover:underline disabled:cursor-not-allowed disabled:text-[#526575] disabled:no-underline"
                     >
-                      Gửi lại mã OTP
+                      {resendIn > 0 ? `Gửi lại mã OTP (${resendIn}s)` : 'Gửi lại mã OTP'}
                     </button>
                   </div>
                   <button
                     type="submit"
-                    className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C]"
+                    disabled={submitting}
+                    className={`mt-5 ${submitClass}`}
                   >
                     <FiCheckCircle aria-hidden="true" className="h-4 w-4" />
-                    Xác nhận mã OTP
+                    {submitting ? 'Đang xác thực...' : 'Xác nhận mã OTP'}
                   </button>
                 </form>
 
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
-                  className="mt-3 w-full text-center text-sm font-medium text-[#64748B] hover:text-[#075A9C]"
+                  onClick={() => {
+                    setOtp('');
+                    setStep(1);
+                  }}
+                  className="mt-3 w-full text-center text-sm font-semibold text-[#526575] hover:text-[#075A9C]"
                 >
                   ← Đổi số điện thoại / email khác
                 </button>
 
-                <div className="mt-5 flex items-start gap-2 rounded-xl border border-[#DCECF8] bg-[#F0F7FF] p-3.5 text-xs text-[#526575]">
+                <div className="mt-5 flex items-start gap-2 rounded-xl border border-[#DCECF8] bg-[#E8F5FF] p-3.5 text-sm text-[#526575]">
                   <FiClock
                     aria-hidden="true"
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D8BEA]"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#0D8BEA]"
                   />
                   <p>
                     Mã xác thực có hiệu lực trong vòng <strong>05 phút</strong>.
@@ -382,10 +461,10 @@ function ForgotPasswordPage() {
 
             {step === 3 && (
               <>
-                <h2 className="text-2xl font-bold text-[#075A9C]">
+                <h2 className="text-[28px] font-bold leading-tight text-[#075A9C]">
                   Tạo mật khẩu mới
                 </h2>
-                <p className="mt-1.5 mb-6 text-sm text-[#64748B]">
+                <p className="mt-1.5 mb-6 text-sm text-[#526575]">
                   Vui lòng thiết lập mật khẩu mới an toàn cho tài khoản khách
                   hàng của bạn.
                 </p>
@@ -398,14 +477,14 @@ function ForgotPasswordPage() {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Tối thiểu 6 ký tự"
+                      placeholder={`Tối thiểu ${MIN_PASSWORD_LENGTH} ký tự`}
                       autoComplete="new-password"
                       action={
                         <button
                           type="button"
                           aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                           onClick={() => setShowPassword((visible) => !visible)}
-                          className="shrink-0 text-[#64748B] hover:text-[#075A9C]"
+                          className="shrink-0 text-[#526575] hover:text-[#075A9C]"
                         >
                           {showPassword ? (
                             <FiEyeOff aria-hidden="true" className="h-4 w-4" />
@@ -435,7 +514,7 @@ function ForgotPasswordPage() {
                           onClick={() =>
                             setShowConfirmPassword((visible) => !visible)
                           }
-                          className="shrink-0 text-[#64748B] hover:text-[#075A9C]"
+                          className="shrink-0 text-[#526575] hover:text-[#075A9C]"
                         >
                           {showConfirmPassword ? (
                             <FiEyeOff aria-hidden="true" className="h-4 w-4" />
@@ -447,29 +526,29 @@ function ForgotPasswordPage() {
                     />
                   </div>
 
-                  <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F8FAFC] p-4">
-                    <h3 className="mb-2 text-xs font-bold text-[#075A9C]">
+                  <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-4">
+                    <h3 className="mb-2 text-sm font-semibold text-[#075A9C]">
                       Mật khẩu chuẩn bảo mật nên có:
                     </h3>
-                    <ul className="space-y-1.5 text-xs">
+                    <ul className="space-y-1.5 text-sm">
                       <li
                         className={`flex items-center gap-2 ${
-                          password.length >= 6
+                          password.length >= MIN_PASSWORD_LENGTH
                             ? 'text-[#16A34A]'
-                            : 'text-[#64748B]'
+                            : 'text-[#526575]'
                         }`}
                       >
                         <FiCheck
                           aria-hidden="true"
                           className="h-3.5 w-3.5"
                         />
-                        Độ dài từ 6 ký tự trở lên
+                        Độ dài từ {MIN_PASSWORD_LENGTH} ký tự trở lên
                       </li>
                       <li
                         className={`flex items-center gap-2 ${
                           passwordHasLettersAndNumbers
                             ? 'text-[#16A34A]'
-                            : 'text-[#64748B]'
+                            : 'text-[#526575]'
                         }`}
                       >
                         <FiCheck
@@ -483,20 +562,21 @@ function ForgotPasswordPage() {
 
                   <button
                     type="submit"
-                    className="mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C]"
+                    disabled={submitting}
+                    className={`mt-6 ${submitClass}`}
                   >
                     <FiCheckCircle aria-hidden="true" className="h-4 w-4" />
-                    Cập nhật mật khẩu
+                    {submitting ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
                   </button>
                 </form>
               </>
             )}
 
-            <p className="mt-6 border-t border-[#DCECF8] pt-5 text-center text-sm text-[#64748B]">
+            <p className="mt-6 border-t border-[#DCECF8] pt-5 text-center text-sm text-[#526575]">
               Bạn đã nhớ mật khẩu cũ?{' '}
               <Link
                 to="/login"
-                className="font-bold text-[#0D8BEA] hover:underline"
+                className="font-semibold text-[#0D8BEA] hover:underline"
               >
                 Đăng nhập ngay
               </Link>
@@ -504,7 +584,7 @@ function ForgotPasswordPage() {
           </div>
         </main>
 
-        <p className="text-center text-xs text-[#64748B]">
+        <p className="text-center text-sm text-[#526575]">
           Nhân sự khách sạn vui lòng sử dụng tài khoản công vụ được cấp bởi Ban
           Quản lý.
         </p>
