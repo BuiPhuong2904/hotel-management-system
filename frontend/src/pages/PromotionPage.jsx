@@ -14,7 +14,7 @@ import { Navigate } from 'react-router-dom';
 import AddPromotionModal from '../components/AddPromotionModal';
 import EditPromotionModal from '../components/EditPromotionModal';
 import SuspendPromotionModal from '../components/SuspendPromotionModal';
-import { getPromotionsAPI, savePromotionAPI, changePromotionStatusAPI, deletePromotionAPI } from '../services/promotionService';
+import { getPromotionsAPI, getPromotionAPI, savePromotionAPI, changePromotionStatusAPI, deletePromotionAPI } from '../services/promotionService';
 import { parsePromotionDate } from '../data/promotions';
 
 const pageSize = 10;
@@ -45,6 +45,8 @@ function PromotionPage() {
   const [startFilter, setStartFilter] = useState('');
   const [endFilter, setEndFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -64,12 +66,53 @@ function PromotionPage() {
     }).catch((error) => {
       if (controller.signal.aborted) return;
       const status = error.response?.status;
+      if (status === 401) {
+        sessionStorage.removeItem('roomToken');
+        sessionStorage.removeItem('roomRole');
+      }
       setState(status === 401 ? 'login' : status === 403 ? 'forbidden' : 'error');
     });
     return () => controller.abort();
   }, [token, attempt]);
 
-  const selectedPromotion = promotions.find((item) => item.id === selectedId) || null;
+  useEffect(() => {
+    if (selectedId == null || !token) return;
+    const controller = new AbortController();
+    getPromotionAPI(token, selectedId, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setDetail({ id: selectedId, data });
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      if (error.response?.status === 401) {
+        sessionStorage.removeItem('roomToken');
+        sessionStorage.removeItem('roomRole');
+        setState('login');
+      } else if (error.response?.status === 403) {
+        setState('forbidden');
+      } else {
+        setDetail({ id: selectedId, error: error.response?.status === 404
+          ? 'Mã khuyến mãi đã bị xóa hoặc không còn tồn tại.' : 'Không tải được chi tiết khuyến mãi.' });
+      }
+    });
+    return () => controller.abort();
+  }, [selectedId, token, detailAttempt]);
+
+  const selectedPromotion = detail?.id === selectedId ? detail.data : null;
+
+  function handleWriteError(error) {
+    if (error.response?.status === 401) {
+      sessionStorage.removeItem('roomToken');
+      sessionStorage.removeItem('roomRole');
+      setState('login');
+    } else if (error.response?.status === 403) {
+      setState('forbidden');
+    }
+  }
+
+  function openDetail(id) {
+    setDetail(null);
+    setSelectedId(id);
+    setDetailAttempt((value) => value + 1);
+  }
 
   const filteredPromotions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
@@ -113,7 +156,14 @@ function PromotionPage() {
   };
 
   async function savePromotion(values) {
-    const saved = await savePromotionAPI(token, values);
+    let saved;
+    try {
+      saved = await savePromotionAPI(token, values);
+    } catch (error) {
+      handleWriteError(error);
+      throw error;
+    }
+    setDetail((current) => current?.id === saved.id ? { id: saved.id, data: saved } : current);
     setPromotions((rows) => values.id == null ? [saved, ...rows] : rows.map((row) => row.id === saved.id ? saved : row));
     if (values.id == null) setPage(1);
   }
@@ -140,7 +190,10 @@ function PromotionPage() {
       }
       setNotice(action === 'delete' ? 'Đã xóa mã ' + promotion.code : 'Đã cập nhật trạng thái mã ' + promotion.code);
       setConfirmation(null);
+      setDetail(null);
+      setDetailAttempt((value) => value + 1);
     } catch (error) {
+      handleWriteError(error);
       setActionError(error.response?.data?.message || 'Không thực hiện được thao tác. Vui lòng thử lại.');
     } finally {
       setBusy(false);
@@ -343,11 +396,11 @@ function PromotionPage() {
                   <tr
                     key={promotion.id}
                     tabIndex={0}
-                    onClick={() => setSelectedId(promotion.id)}
+                    onClick={() => openDetail(promotion.id)}
                     onKeyDown={(event) => {
                       if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault();
-                        setSelectedId(promotion.id);
+                        openDetail(promotion.id);
                       }
                     }}
                     className={`cursor-pointer border-b border-[#DCECF8] text-sm transition-colors ${
@@ -389,7 +442,7 @@ function PromotionPage() {
                           title="Xem chi tiết"
                           onClick={(event) => {
                             event.stopPropagation();
-                            setSelectedId(promotion.id);
+                            openDetail(promotion.id);
                           }}
                           className="rounded p-1 text-[#526575] hover:bg-[#DCECF8]"
                         >
@@ -483,6 +536,14 @@ function PromotionPage() {
         : <EditPromotionModal promotion={editor} promotions={promotions} onClose={() => setEditor(null)} onSave={savePromotion} />)}
       {confirmation && <SuspendPromotionModal promotion={confirmation.promotion} action={confirmation.action}
         busy={busy} error={actionError} onCancel={() => { if (!busy) setConfirmation(null); }} onConfirm={confirmAction} />}
+      {selectedId != null && !selectedPromotion && (
+        <div role="dialog" aria-label="Chi tiết khuyến mãi" className="fixed inset-y-0 right-0 z-40 w-full max-w-[600px] border-l bg-white p-6 shadow-xl">
+          <button onClick={() => setSelectedId(null)}>Đóng chi tiết khuyến mãi</button>
+          {detail?.id === selectedId && detail.error
+            ? <p role="alert">{detail.error} <button onClick={() => { setDetail(null); setDetailAttempt((value) => value + 1); }}>Thử lại</button></p>
+            : <p role="status">Đang tải chi tiết…</p>}
+        </div>
+      )}
       {selectedPromotion && (
         <PromotionDetailDrawer
           promotion={selectedPromotion}

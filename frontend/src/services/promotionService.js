@@ -1,5 +1,5 @@
-import { toDateInputValue } from '../data/promotions';
-import apiClient from './apiClient';
+import { toDateInputValue } from '../data/promotions.js';
+import apiClient from './apiClient.js';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -56,4 +56,11 @@ export async function deletePromotionAPI(token, id) {
   await apiClient.delete(`/promotions/${id}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
+}
+
+export async function getPromotionAPI(token, id, signal) {
+  const response = await apiClient.get(`/promotions/${id}`, {
+    headers: { Authorization: `Bearer ${token}` }, signal,
+  });
+  return fromRow(response.data.data);
 }
