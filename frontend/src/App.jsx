@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import DashboardPage from './pages/DashboardPage';
 import Layout from './components/Layout';
+import ProtectedRoute from './components/ProtectedRoute';
 import RoomPage from './pages/RoomPage';
 import BookingPage from './pages/BookingPage';
 import ServicePage from './pages/ServicePage';
@@ -20,6 +21,7 @@ import BookingInfoPage from './pages/BookingInfoPage';
 import BookingConfirmPage from './pages/BookingConfirmPage';
 import BookingSuccessPage from './pages/BookingSuccessPage';
 import MyBookingsPage from './pages/MyBookingsPage';
+import { ROLES, STAFF_ROLES } from './utils/auth';
 
 function App() {
   return (
@@ -38,18 +40,26 @@ function App() {
         <Route path="/my-bookings" element={<MyBookingsPage />} />
         <Route path="/" element={<CustomerHomePage />} />
         <Route path="/customer" element={<CustomerHomePage />} />
-        <Route path="/" element={<Layout />}>
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="room-management" element={<RoomPage />} />
-          <Route path="bookings" element={<BookingPage />} />
-          <Route path="services" element={<ServicePage />} />
-          <Route path="service-usage" element={<ServiceUsagePage />} />
-          <Route path="invoices" element={<InvoicePage />} />
-          <Route path="customers" element={<CustomerPage />} />
-          <Route path="staff" element={<StaffPage />} />
-          <Route path="promotions" element={<PromotionPage />} />
-          <Route path="reports" element={<ReportPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+
+        {/* Khu vực quản trị: Admin và Lễ tân */}
+        <Route element={<ProtectedRoute roles={STAFF_ROLES} verifySession />}>
+          <Route path="/" element={<Layout />}>
+            <Route path="room-management" element={<RoomPage />} />
+            <Route path="bookings" element={<BookingPage />} />
+            <Route path="services" element={<ServicePage />} />
+            <Route path="service-usage" element={<ServiceUsagePage />} />
+            <Route path="invoices" element={<InvoicePage />} />
+            <Route path="customers" element={<CustomerPage />} />
+
+            {/* Chỉ Admin */}
+            <Route element={<ProtectedRoute roles={[ROLES.ADMIN]} />}>
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="staff" element={<StaffPage />} />
+              <Route path="promotions" element={<PromotionPage />} />
+              <Route path="reports" element={<ReportPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+          </Route>
         </Route>
       </Routes>
     </BrowserRouter>

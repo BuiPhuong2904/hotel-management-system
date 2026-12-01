@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { FiCheck, FiEye, FiEyeOff, FiX } from 'react-icons/fi';
 
-function EditStaffModal({ staff, onClose, onSave }) {
+function EditStaffModal({ staff, isSelf = false, onClose, onSave }) {
   const [form, setForm] = useState({ ...staff });
   const [showIdentification, setShowIdentification] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -18,8 +19,9 @@ function EditStaffModal({ staff, onClose, onSave }) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submitting) return;
     const missingField = ['name', 'phone', 'email', 'identification'].find(
       (field) => !form[field].trim(),
     );
@@ -29,21 +31,24 @@ function EditStaffModal({ staff, onClose, onSave }) {
       input.reportValidity();
       return;
     }
-    onSave({
-      ...form,
-      name: form.name.trim(),
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      identification: form.identification.trim(),
-      note: form.note.trim(),
-      accessScope:
-        form.role === 'Quản trị viên' ? 'Toàn quyền hệ thống' : 'Quản lý Đặt phòng',
-    });
+    setSubmitting(true);
+    try {
+      await onSave({
+        ...form,
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        identification: form.identification.trim(),
+        note: form.note.trim(),
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputClass =
-    'h-10 w-full rounded-lg border border-[#DCECF8] bg-white px-4 text-sm font-normal text-[#526575] outline-none placeholder:text-[#526575]/80 focus:border-[#0D8BEA]';
-  const labelClass = 'flex min-w-0 flex-col gap-2 text-sm font-bold text-[#075A9C]';
+    'h-10 w-full rounded-lg border border-[#DCECF8] bg-white px-4 text-sm font-normal text-[#075A9C] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA]';
+  const labelClass = 'flex min-w-0 flex-col gap-2 text-sm font-semibold text-[#075A9C]';
 
   return (
     <div
@@ -58,8 +63,8 @@ function EditStaffModal({ staff, onClose, onSave }) {
         aria-labelledby="edit-staff-title"
         className="flex max-h-[90vh] w-full max-w-[600px] flex-col rounded-xl bg-white px-6 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-[#DCECF8]">
-          <h2 id="edit-staff-title" className="text-2xl font-bold text-[#075A9C]">
+        <header className="flex shrink-0 items-center justify-between border-b border-[#DCECF8] pb-3">
+          <h2 id="edit-staff-title" className="text-[28px] font-bold leading-tight text-[#075A9C]">
             Chỉnh Sửa Tài Khoản
           </h2>
           <button
@@ -131,7 +136,7 @@ function EditStaffModal({ staff, onClose, onSave }) {
                         }));
                       }
                     }}
-                    className="h-full min-w-0 flex-1 bg-transparent px-4 text-sm font-normal text-[#526575] outline-none"
+                    className="h-full min-w-0 flex-1 bg-transparent px-4 text-sm font-normal text-[#075A9C] outline-none"
                     aria-label="CCCD hoặc hộ chiếu"
                   />
                   <button
@@ -157,7 +162,9 @@ function EditStaffModal({ staff, onClose, onSave }) {
                 name="role"
                 value={form.role}
                 onChange={updateField}
-                className={inputClass}
+                disabled={isSelf}
+                title={isSelf ? 'Không thể tự thay đổi vai trò của chính mình' : undefined}
+                className={`${inputClass} disabled:cursor-not-allowed disabled:bg-[#F7FBFF]`}
               >
                 <option>Lễ tân</option>
                 <option>Quản trị viên</option>
@@ -169,10 +176,13 @@ function EditStaffModal({ staff, onClose, onSave }) {
                 name="status"
                 value={form.status}
                 onChange={updateField}
-                className={inputClass}
+                disabled={isSelf}
+                title={isSelf ? 'Không thể tự thay đổi trạng thái của chính mình' : undefined}
+                className={`${inputClass} disabled:cursor-not-allowed disabled:bg-[#F7FBFF]`}
               >
                 <option>Đang hoạt động</option>
                 <option>Ngừng hoạt động</option>
+                <option>Bị khóa</option>
               </select>
             </label>
             <label className={labelClass}>
@@ -182,7 +192,7 @@ function EditStaffModal({ staff, onClose, onSave }) {
                 value={form.note}
                 onChange={updateField}
                 placeholder="Nhập thông tin..."
-                className="h-20 w-full resize-y rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-normal text-[#526575] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA]"
+                className="h-20 w-full resize-y rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-normal text-[#075A9C] outline-none placeholder:text-[#526575] focus:border-[#0D8BEA]"
               />
             </label>
           </div>
@@ -192,17 +202,18 @@ function EditStaffModal({ staff, onClose, onSave }) {
           <button
             type="button"
             onClick={onClose}
-            className="h-10 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF]"
+            className="h-10 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-semibold text-[#526575] hover:bg-[#E8F5FF]"
           >
             Hủy bỏ
           </button>
           <button
             type="submit"
             form="edit-staff-form"
-            className="flex h-10 items-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
+            disabled={submitting}
+            className="flex h-10 items-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-semibold text-white hover:bg-[#075A9C] disabled:cursor-wait disabled:opacity-70"
           >
             <FiCheck aria-hidden="true" className="h-4 w-4" />
-            Lưu thay đổi
+            {submitting ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
         </footer>
       </section>

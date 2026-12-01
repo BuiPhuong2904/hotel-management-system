@@ -1,248 +1,324 @@
-const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const UserModel = require('../models/userModel');
+const mailer = require('../utils/mailer');
+const HttpError = require('../utils/httpError');
+const { signToken } = require('../middleware/auth');
+const {
+  hashPassword,
+  verifyPassword,
+  generateTemporaryPassword,
+  generateToken,
+  hashToken,
+} = require('../utils/security');
+const {
+  ROLES,
+  STAFF_ROLES,
+  STATUSES,
+  MESSAGES,
+  isValidId,
+  assertValidPassword,
+  assertValidUsername,
+  parseProfile,
+  profileRulesFor,
+} = require('../utils/userValidation');
 
-const ROLES = ['Admin', 'Staff', 'Customer'];
-const STATUSES = ['Active', 'Inactive', 'Blocked'];
-const BCRYPT_ROUNDS = 12;
+// Lỗi trong các hàm async được Express 5 chuyển tới middleware/errorHandler.js
 
-const USERNAME_PATTERN = /^[A-Za-z0-9_.]{3,50}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_PATTERN = /^\+?\d{9,15}$/;
-const IDENTITY_PATTERN = /^[A-Za-z0-9]{6,20}$/;
+const SETUP_LINK_TTL_HOURS = 72;
 
-const fail = (res, status, message) => res.status(status).json({ success: false, message });
-const isValidId = (value) => /^\d+$/.test(String(value)) && Number(value) > 0;
-
-const optional = (value) => {
-  const text = String(value ?? '').trim();
-  return text === '' ? null : text;
-};
-
-const isValidPassword = (password) => password.length >= 8 && Buffer.byteLength(password) <= 72;
-const PASSWORD_MESSAGE = 'Mật khẩu phải từ 8 ký tự và không quá 72 byte';
-
-const duplicateMessage = (err) => {
-  const match = /for key '([^']+)'/.exec(err.sqlMessage || '');
-  const key = match ? match[1].split('.').pop().toLowerCase() : '';
-  if (key === 'username') return 'Tên đăng nhập đã tồn tại';
-  if (key === 'email') return 'Email đã được sử dụng';
-  if (key === 'phone') return 'Số điện thoại đã được sử dụng';
-  if (key === 'identitynumber') return 'CCCD/CMND đã được sử dụng';
-  return 'Thông tin đã tồn tại trong hệ thống';
-};
-
-const handleError = (res, err) => {
-  if (err.code === 'ER_DUP_ENTRY') return fail(res, 409, duplicateMessage(err));
-  console.error(err);
-  return fail(res, 500, 'Lỗi máy chủ');
-};
+// ---------- Tiện ích ----------
 
 // Admin thao tác được với mọi tài khoản; Lễ tân (Staff) chỉ với khách hàng
 const canManage = (actor, target) => actor.role === 'Admin' || target.Role === 'Customer';
+const isSelf = (actor, target) => actor.id === target.UserID;
 
-// Kiểm tra và chuẩn hóa các trường hồ sơ
-const parseProfile = (source) => {
-  const FullName = String(source.FullName ?? '').trim();
-  const Phone = optional(source.Phone);
-  const Email = optional(source.Email);
-  const IdentityNumber = optional(source.IdentityNumber);
-  const Note = optional(source.Note);
-
-  if (!FullName || FullName.length > 100) return { error: 'Họ tên bắt buộc và tối đa 100 ký tự' };
-  if (Phone && !PHONE_PATTERN.test(Phone)) return { error: 'Số điện thoại không hợp lệ' };
-  if (Email && (!EMAIL_PATTERN.test(Email) || Email.length > 100)) {
-    return { error: 'Email không hợp lệ' };
-  }
-  if (IdentityNumber && !IDENTITY_PATTERN.test(IdentityNumber)) {
-    return { error: 'CCCD/CMND không hợp lệ (6-20 ký tự chữ và số)' };
-  }
-  if (Note && Note.length > 255) return { error: 'Ghi chú tối đa 255 ký tự' };
-  return { data: { FullName, Phone, Email, IdentityNumber, Note } };
+// Không cho tự đổi quyền/trạng thái/xóa chính mình (tránh tự khóa mất quyền quản trị)
+const assertNotSelf = (req, target, message) => {
+  if (isSelf(req.user, target)) throw new HttpError(400, message);
 };
+
+// Lấy tài khoản theo :id và kiểm tra quyền thao tác; không hợp lệ thì ném lỗi 400/403/404
+const loadTarget = async (req, action) => {
+  if (!isValidId(req.params.id)) throw new HttpError(400, MESSAGES.invalidId);
+  const target = await UserModel.findById(req.params.id);
+  if (!target) throw new HttpError(404, 'Không tìm thấy người dùng');
+  if (!canManage(req.user, target)) {
+    throw new HttpError(403, `Bạn không có quyền ${action} tài khoản này`);
+  }
+  return target;
+};
+
+// Mật khẩu không bắt buộc trong body: trả '' nếu không gửi, sai định dạng thì báo lỗi
+const readOptionalPassword = (value) => {
+  const password = value === undefined ? '' : String(value);
+  if (password) assertValidPassword(password);
+  return password;
+};
+
+// Sinh tên đăng nhập: khách hàng dùng số điện thoại, nhân viên dùng phần trước @ của email
+const generateUsername = async ({ Role, Phone, Email }) => {
+  const source = Role === 'Customer' ? Phone : (Email || '').split('@')[0];
+  let base = String(source || '').replace(/[^A-Za-z0-9_.]/g, '').slice(0, 45);
+  if (base.length < 3) base = `${Role.toLowerCase()}${base}`;
+  for (let i = 0; i < 20; i += 1) {
+    const candidate = i === 0 ? base : `${base}${i + 1}`;
+    if (!(await UserModel.usernameExists(candidate))) return candidate;
+  }
+  return `${base.slice(0, 40)}${crypto.randomInt(10000, 99999)}`;
+};
+
+/**
+ * Gửi thông tin đăng nhập (kèm link cài đặt mật khẩu) tới email của tài khoản.
+ * Lỗi gửi mail không làm hỏng thao tác chính, chỉ ghi log.
+ * @returns {Promise<boolean>} true nếu email thực sự được gửi đi
+ */
+const sendCredentials = async (user, { temporaryPassword, reason }) => {
+  if (!user.Email) return false;
+  try {
+    const token = generateToken();
+    await UserModel.createPasswordReset({
+      userId: user.UserID,
+      purpose: 'Setup',
+      tokenHash: hashToken(token),
+      tokenTtl: SETUP_LINK_TTL_HOURS * 3600,
+    });
+    const { delivered } = await mailer.sendCredentialsMail({
+      to: user.Email,
+      fullName: user.FullName,
+      username: user.Username,
+      temporaryPassword,
+      setupLink: mailer.clientUrl(`/forgot-password?token=${token}`),
+      linkHours: SETUP_LINK_TTL_HOURS,
+      reason,
+    });
+    return delivered;
+  } catch (err) {
+    console.error('[users] Gửi email thông tin tài khoản thất bại:', err.message);
+    return false;
+  }
+};
+
+// Chỉ trả mật khẩu tạm cho người thao tác khi không gửi được email cho chủ tài khoản
+const credentialsMeta = (user, temporaryPassword, emailSent) => ({
+  emailSent,
+  username: user.Username,
+  ...(temporaryPassword && !emailSent ? { temporaryPassword } : {}),
+});
+
+const parseRoles = (value) =>
+  String(value ?? '')
+    .split(',')
+    .map((role) => role.trim())
+    .filter(Boolean);
+
+// Gắn lịch sử đặt phòng (khách hàng) hoặc nhật ký thao tác (nhân viên)
+const withDetails = async (user) =>
+  user.Role === 'Customer'
+    ? { ...user, Bookings: await UserModel.getBookingHistory(user.UserID) }
+    : { ...user, Activities: await UserModel.getStaffActivity(user.UserID) };
 
 // ---------- Dành cho Admin và Lễ tân ----------
 
-// GET /api/v1/users?role=&status=&search=
+// GET /api/v1/users?role=Admin,Staff&status=Active&search=
 exports.getUsers = async (req, res) => {
-  try {
-    const { role, status, search } = req.query;
-    if (role && !ROLES.includes(role)) return fail(res, 400, 'Quyền không hợp lệ');
-    if (status && !STATUSES.includes(status)) return fail(res, 400, 'Trạng thái không hợp lệ');
+  const { status } = req.query;
+  let roles = parseRoles(req.query.role);
+  if (roles.some((role) => !ROLES.includes(role))) throw new HttpError(400, 'Quyền không hợp lệ');
+  if (status && !STATUSES.includes(status)) throw new HttpError(400, 'Trạng thái không hợp lệ');
 
-    // Lễ tân chỉ được xem danh sách khách hàng
-    const roleFilter = req.user.role === 'Staff' ? 'Customer' : role;
-    const users = await UserModel.findAll({
-      role: roleFilter,
-      status,
-      search: search ? String(search).trim() : undefined,
-    });
-    return res.json({ success: true, data: users });
-  } catch (err) {
-    return handleError(res, err);
-  }
+  // Lễ tân chỉ được xem danh sách khách hàng
+  if (req.user.role === 'Staff') roles = ['Customer'];
+  const scope = roles.length ? roles : ROLES;
+  const search = String(req.query.search ?? '').trim().slice(0, 100);
+
+  const [users, summary] = await Promise.all([
+    UserModel.findAll({ roles: scope, status, search: search || undefined }),
+    UserModel.summarize(scope),
+  ]);
+  return res.json({ success: true, data: users, summary });
 };
 
 // GET /api/v1/users/:id
 exports.getUserById = async (req, res) => {
-  try {
-    if (!isValidId(req.params.id)) return fail(res, 400, 'Mã người dùng không hợp lệ');
-    const user = await UserModel.findById(req.params.id);
-    if (!user) return fail(res, 404, 'Không tìm thấy người dùng');
-    if (!canManage(req.user, user)) return fail(res, 403, 'Bạn không có quyền xem tài khoản này');
-    return res.json({ success: true, data: user });
-  } catch (err) {
-    return handleError(res, err);
-  }
+  const target = await loadTarget(req, 'xem');
+  return res.json({ success: true, data: await withDetails(target) });
 };
 
-// PUT /api/v1/users/:id
-exports.updateUser = async (req, res) => {
-  try {
-    if (!isValidId(req.params.id)) return fail(res, 400, 'Mã người dùng không hợp lệ');
-    const target = await UserModel.findById(req.params.id);
-    if (!target) return fail(res, 404, 'Không tìm thấy người dùng');
-    if (!canManage(req.user, target)) {
-      return fail(res, 403, 'Bạn không có quyền sửa tài khoản này');
-    }
-
-    const { error, data } = parseProfile({ ...target, ...(req.body || {}) });
-    if (error) return fail(res, 400, error);
-
-    await UserModel.updateProfile(target.UserID, data);
-    const user = await UserModel.findById(target.UserID);
-    return res.json({ success: true, data: user });
-  } catch (err) {
-    return handleError(res, err);
-  }
-};
-
-// ---------- Chỉ Admin ----------
-
-// POST /api/v1/users   (Admin tạo tài khoản cho nhân viên hoặc bất kỳ quyền nào)
+// POST /api/v1/users
+// Admin tạo mọi loại tài khoản; Lễ tân chỉ tạo tài khoản khách hàng.
+// Không truyền Username/Password thì hệ thống tự sinh và gửi qua email.
 exports.createUser = async (req, res) => {
-  try {
-    const body = req.body || {};
-    const Username = String(body.Username ?? '').trim();
-    const Password = String(body.Password ?? '');
-    const Role = body.Role;
-
-    if (!USERNAME_PATTERN.test(Username)) {
-      return fail(res, 400, 'Tên đăng nhập gồm 3-50 ký tự: chữ, số, dấu chấm hoặc gạch dưới');
-    }
-    if (!isValidPassword(Password)) return fail(res, 400, PASSWORD_MESSAGE);
-    if (!ROLES.includes(Role)) return fail(res, 400, 'Quyền phải là Admin, Staff hoặc Customer');
-
-    const { error, data } = parseProfile(body);
-    if (error) return fail(res, 400, error);
-
-    const PasswordHash = await bcrypt.hash(Password, BCRYPT_ROUNDS);
-    const id = await UserModel.create({ Username, PasswordHash, Role, ...data });
-    const user = await UserModel.findById(id);
-    return res.status(201).json({ success: true, data: user });
-  } catch (err) {
-    return handleError(res, err);
+  const body = req.body || {};
+  const actorIsStaff = req.user.role === 'Staff';
+  const Role = body.Role ?? (actorIsStaff ? 'Customer' : undefined);
+  if (!ROLES.includes(Role)) throw new HttpError(400, MESSAGES.role);
+  if (actorIsStaff && Role !== 'Customer') {
+    throw new HttpError(403, 'Lễ tân chỉ được tạo tài khoản khách hàng');
   }
+
+  const profile = parseProfile(body, profileRulesFor(Role));
+  let Username = String(body.Username ?? '').trim();
+  if (Username) assertValidUsername(Username);
+  else Username = await generateUsername({ Role, ...profile });
+
+  const providedPassword = readOptionalPassword(body.Password);
+  const temporaryPassword = providedPassword ? null : generateTemporaryPassword();
+  const PasswordHash = await hashPassword(providedPassword || temporaryPassword);
+
+  const id = await UserModel.create({ Username, PasswordHash, Role, ...profile });
+  const user = await UserModel.findById(id);
+  const emailSent = await sendCredentials(user, { temporaryPassword, reason: 'created' });
+
+  return res.status(201).json({
+    success: true,
+    message: emailSent ? 'Đã tạo tài khoản và gửi thông tin đăng nhập qua email' : 'Đã tạo tài khoản',
+    data: user,
+    credentials: credentialsMeta(user, temporaryPassword, emailSent),
+  });
 };
 
-// PATCH /api/v1/users/:id/role   body: { Role }
-exports.updateRole = async (req, res) => {
-  try {
-    if (!isValidId(req.params.id)) return fail(res, 400, 'Mã người dùng không hợp lệ');
-    const { Role } = req.body || {};
-    if (!ROLES.includes(Role)) return fail(res, 400, 'Quyền phải là Admin, Staff hoặc Customer');
+// PUT /api/v1/users/:id   body: { FullName, Phone, Email, IdentityNumber, Address, Note, Role?, Status? }
+exports.updateUser = async (req, res) => {
+  const target = await loadTarget(req, 'sửa');
+  const body = req.body || {};
 
-    if (Number(req.params.id) === req.user.id) {
-      return fail(res, 400, 'Không thể tự thay đổi quyền của chính mình');
-    }
-    const target = await UserModel.findById(req.params.id);
-    if (!target) return fail(res, 404, 'Không tìm thấy người dùng');
+  const Role = body.Role ?? target.Role;
+  const Status = body.Status ?? target.Status;
+  const roleChanged = Role !== target.Role;
+  const statusChanged = Status !== target.Status;
 
-    await UserModel.updateRole(target.UserID, Role);
-    const user = await UserModel.findById(target.UserID);
-    return res.json({ success: true, data: user });
-  } catch (err) {
-    return handleError(res, err);
+  if (roleChanged) {
+    if (!ROLES.includes(Role)) throw new HttpError(400, MESSAGES.role);
+    if (req.user.role !== 'Admin') throw new HttpError(403, 'Chỉ quản trị viên được đổi quyền');
+    assertNotSelf(req, target, 'Không thể tự thay đổi quyền của chính mình');
   }
+  if (statusChanged) {
+    if (!STATUSES.includes(Status)) throw new HttpError(400, MESSAGES.status);
+    assertNotSelf(req, target, 'Không thể tự thay đổi trạng thái của chính mình');
+  }
+
+  const profile = parseProfile({ ...target, ...body }, profileRulesFor(Role));
+  // Đổi quyền hoặc trạng thái thì đăng xuất mọi phiên để quyền mới có hiệu lực ngay
+  await UserModel.update(
+    target.UserID,
+    { ...profile, Role, Status },
+    { revokeSessions: roleChanged || statusChanged }
+  );
+  const user = await UserModel.findById(target.UserID);
+  return res.json({ success: true, message: 'Đã cập nhật tài khoản', data: user });
+};
+
+// DELETE /api/v1/users/:id   (chỉ Admin; tài khoản đã phát sinh giao dịch thì phải khóa thay vì xóa)
+exports.deleteUser = async (req, res) => {
+  const target = await loadTarget(req, 'xóa');
+  assertNotSelf(req, target, 'Không thể tự xóa tài khoản của chính mình');
+
+  if ((await UserModel.countTransactions(target.UserID)) > 0) {
+    throw new HttpError(
+      409,
+      'Tài khoản đã phát sinh đặt phòng/hóa đơn nên không thể xóa, hãy khóa hoặc ngừng hoạt động thay thế'
+    );
+  }
+  await UserModel.remove(target.UserID);
+  return res.json({ success: true, message: 'Đã xóa tài khoản' });
+};
+
+// PATCH /api/v1/users/:id/role   body: { Role }  (chỉ Admin)
+exports.updateRole = async (req, res) => {
+  const { Role } = req.body || {};
+  if (!ROLES.includes(Role)) throw new HttpError(400, MESSAGES.role);
+  const target = await loadTarget(req, 'đổi quyền');
+  assertNotSelf(req, target, 'Không thể tự thay đổi quyền của chính mình');
+  if (STAFF_ROLES.includes(Role) && !target.Email) {
+    throw new HttpError(400, 'Tài khoản nhân viên cần có email, hãy cập nhật hồ sơ trước');
+  }
+
+  await UserModel.updateRole(target.UserID, Role);
+  const user = await UserModel.findById(target.UserID);
+  return res.json({ success: true, message: 'Đã cập nhật quyền', data: user });
+};
+
+// ---------- Khóa / mở khóa / đổi trạng thái ----------
+
+const STATUS_MESSAGES = {
+  Active: 'Đã mở khóa tài khoản',
+  Inactive: 'Đã chuyển tài khoản sang ngừng hoạt động',
+  Blocked: 'Đã khóa tài khoản',
+};
+
+const changeStatus = async (req, res, Status) => {
+  if (!STATUSES.includes(Status)) throw new HttpError(400, MESSAGES.status);
+  const target = await loadTarget(req, 'đổi trạng thái');
+  assertNotSelf(req, target, 'Không thể tự thay đổi trạng thái của chính mình');
+
+  if (target.Status !== Status) await UserModel.updateStatus(target.UserID, Status);
+  const user = await UserModel.findById(target.UserID);
+  return res.json({ success: true, message: STATUS_MESSAGES[Status], data: user });
 };
 
 // PATCH /api/v1/users/:id/status   body: { Status }  (Active | Inactive | Blocked)
-exports.updateStatus = async (req, res) => {
-  try {
-    if (!isValidId(req.params.id)) return fail(res, 400, 'Mã người dùng không hợp lệ');
-    const { Status } = req.body || {};
-    if (!STATUSES.includes(Status)) {
-      return fail(res, 400, `Trạng thái phải là một trong: ${STATUSES.join(', ')}`);
-    }
+exports.updateStatus = (req, res) => changeStatus(req, res, (req.body || {}).Status);
+// PATCH /api/v1/users/:id/lock   → Blocked, mọi phiên đăng nhập bị thu hồi ngay
+exports.lockUser = (req, res) => changeStatus(req, res, 'Blocked');
+// PATCH /api/v1/users/:id/unlock → Active
+exports.unlockUser = (req, res) => changeStatus(req, res, 'Active');
 
-    if (Number(req.params.id) === req.user.id) {
-      return fail(res, 400, 'Không thể tự thay đổi trạng thái của chính mình');
-    }
-    const target = await UserModel.findById(req.params.id);
-    if (!target) return fail(res, 404, 'Không tìm thấy người dùng');
-
-    await UserModel.updateStatus(target.UserID, Status);
-    const user = await UserModel.findById(target.UserID);
-    return res.json({ success: true, data: user });
-  } catch (err) {
-    return handleError(res, err);
-  }
-};
-
-// PATCH /api/v1/users/:id/password   body: { NewPassword }  (Admin đặt lại mật khẩu)
+// PATCH /api/v1/users/:id/password   body: { NewPassword? }
+// Có NewPassword: đặt đúng mật khẩu đó. Không có: sinh mật khẩu tạm và gửi qua email.
 exports.resetPassword = async (req, res) => {
-  try {
-    if (!isValidId(req.params.id)) return fail(res, 400, 'Mã người dùng không hợp lệ');
-    const NewPassword = String((req.body || {}).NewPassword ?? '');
-    if (!isValidPassword(NewPassword)) return fail(res, 400, PASSWORD_MESSAGE);
-    const target = await UserModel.findById(req.params.id);
-    if (!target) return fail(res, 404, 'Không tìm thấy người dùng');
+  const target = await loadTarget(req, 'cấp lại mật khẩu cho');
+  const provided = readOptionalPassword((req.body || {}).NewPassword);
+  const temporaryPassword = provided ? null : generateTemporaryPassword();
 
-    await UserModel.updatePassword(target.UserID, await bcrypt.hash(NewPassword, BCRYPT_ROUNDS));
-    return res.json({ success: true, message: 'Đã đặt lại mật khẩu' });
-  } catch (err) {
-    return handleError(res, err);
-  }
+  await UserModel.updatePassword(target.UserID, await hashPassword(provided || temporaryPassword));
+  const emailSent = temporaryPassword
+    ? await sendCredentials(target, { temporaryPassword, reason: 'reset' })
+    : false;
+
+  return res.json({
+    success: true,
+    message: emailSent ? 'Đã cấp lại mật khẩu và gửi qua email' : 'Đã đặt lại mật khẩu',
+    credentials: credentialsMeta(target, temporaryPassword, emailSent),
+  });
 };
 
 // ---------- Mọi người dùng đã đăng nhập ----------
 
 // PUT /api/v1/users/me
 exports.updateMe = async (req, res) => {
-  try {
-    const me = await UserModel.findById(req.user.id);
-    if (!me) return fail(res, 404, 'Không tìm thấy tài khoản');
+  const me = await UserModel.findById(req.user.id);
+  if (!me) throw new HttpError(404, 'Không tìm thấy tài khoản');
 
-    const { error, data } = parseProfile({ ...me, ...(req.body || {}) });
-    if (error) return fail(res, 400, error);
-
-    await UserModel.updateProfile(me.UserID, { ...data, Note: me.Note });
-    const user = await UserModel.findById(me.UserID);
-    return res.json({ success: true, data: user });
-  } catch (err) {
-    return handleError(res, err);
-  }
+  const profile = parseProfile({ ...me, ...(req.body || {}) }, profileRulesFor(me.Role));
+  // Ghi chú hồ sơ do khách sạn quản lý, người dùng không tự sửa được
+  await UserModel.updateProfile(me.UserID, { ...profile, Note: me.Note });
+  const user = await UserModel.findById(me.UserID);
+  return res.json({ success: true, message: 'Đã cập nhật hồ sơ', data: user });
 };
 
 // PUT /api/v1/users/me/password   body: { CurrentPassword, NewPassword }
+// Đổi mật khẩu đăng xuất các phiên khác và trả token mới cho phiên hiện tại
 exports.changeMyPassword = async (req, res) => {
-  try {
-    const body = req.body || {};
-    const CurrentPassword = String(body.CurrentPassword ?? '');
-    const NewPassword = String(body.NewPassword ?? '');
-    if (!CurrentPassword) return fail(res, 400, 'Vui lòng nhập mật khẩu hiện tại');
-    if (!isValidPassword(NewPassword)) return fail(res, 400, PASSWORD_MESSAGE);
-    if (NewPassword === CurrentPassword) {
-      return fail(res, 400, 'Mật khẩu mới phải khác mật khẩu hiện tại');
-    }
-
-    const me = await UserModel.findByUsername(req.user.username);
-    if (!me || !(await bcrypt.compare(CurrentPassword, me.PasswordHash))) {
-      return fail(res, 400, 'Mật khẩu hiện tại không đúng');
-    }
-
-    await UserModel.updatePassword(me.UserID, await bcrypt.hash(NewPassword, BCRYPT_ROUNDS));
-    return res.json({ success: true, message: 'Đã đổi mật khẩu' });
-  } catch (err) {
-    return handleError(res, err);
+  const body = req.body || {};
+  const CurrentPassword = String(body.CurrentPassword ?? '');
+  const NewPassword = String(body.NewPassword ?? '');
+  if (!CurrentPassword) throw new HttpError(400, 'Vui lòng nhập mật khẩu hiện tại');
+  assertValidPassword(NewPassword);
+  if (NewPassword === CurrentPassword) {
+    throw new HttpError(400, 'Mật khẩu mới phải khác mật khẩu hiện tại');
   }
+
+  const me = await UserModel.findByUsername(req.user.username);
+  if (!me || !(await verifyPassword(CurrentPassword, me.PasswordHash))) {
+    throw new HttpError(400, 'Mật khẩu hiện tại không đúng');
+  }
+
+  await UserModel.updatePassword(me.UserID, await hashPassword(NewPassword));
+  const fresh = await UserModel.findAuthById(me.UserID);
+  mailer.notifyPasswordChanged(me);
+  return res.json({
+    success: true,
+    message: 'Đã đổi mật khẩu',
+    data: { token: signToken(fresh) },
+  });
 };

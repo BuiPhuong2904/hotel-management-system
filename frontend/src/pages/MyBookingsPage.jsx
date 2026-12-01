@@ -20,6 +20,7 @@ import {
 } from 'react-icons/fi';
 import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
+import { logout as logoutSession } from '../services/authService';
 import ToastNotification from '../components/ToastNotification';
 import {
   cancelMyBooking,
@@ -187,7 +188,8 @@ function MyBookingsPage() {
   }, [toast]);
 
   const logout = () => {
-    localStorage.removeItem('customerUser');
+    // Thu hồi token ở backend và xóa phiên đăng nhập
+    logoutSession();
     setCustomer(null);
     setAccountMenuOpen(false);
     navigate('/');
