@@ -9,11 +9,7 @@ import {
   FiPlus,
   FiRefreshCw,
   FiSearch,
-  FiShield,
   FiUnlock,
-  FiUserCheck,
-  FiUsers,
-  FiUserX,
 } from 'react-icons/fi';
 import AddStaffModal from '../components/AddStaffModal';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -22,7 +18,6 @@ import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import EditStaffModal from '../components/EditStaffModal';
 import LockStaffModal from '../components/LockStaffModal';
 import StaffDetailDrawer from '../components/StaffDetailDrawer';
-import StatCard from '../components/StatCard';
 import ToastNotification from '../components/ToastNotification';
 import { getErrorMessage } from '../services/apiClient';
 import { fetchCurrentUser } from '../services/authService';
@@ -37,7 +32,6 @@ import {
   updateUser,
 } from '../services/userService';
 import { STAFF_ROLES, useSession } from '../utils/auth';
-import { maskIdentification } from '../utils/customerUtils';
 import {
   ROLE_VALUES,
   STATUS_VALUES,
@@ -49,17 +43,14 @@ const ALL = 'Tất cả';
 const pageSize = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
-// Màu ô icon theo palette: xanh đậm, xanh lá thành công, đỏ lỗi, vàng nhấn (icon xanh đậm cho đủ tương phản)
 const summaryCards = [
-  { title: 'Tổng nhân sự', icon: FiUsers, note: 'Toàn bộ chi nhánh', color: '#075A9C' },
-  { title: 'Đang hoạt động', icon: FiUserCheck, note: 'tổng nhân sự', color: '#2E8B57' },
-  { title: 'Ngừng hoạt động', icon: FiUserX, note: 'Ngừng hoạt động hoặc bị khóa', color: '#D9534F' },
+  { title: 'TỔNG NHÂN SỰ', note: 'Toàn bộ chi nhánh', color: '#075A9C' },
+  { title: 'ĐANG HOẠT ĐỘNG', note: 'tổng nhân sự', color: '#0D8BEA' },
+  { title: 'NGỪNG HOẠT ĐỘNG', note: 'Đã khóa tài khoản', color: '#D9534F' },
   {
-    title: 'Quản trị viên',
-    icon: FiShield,
+    title: 'QUẢN TRỊ VIÊN',
     note: 'Nắm toàn quyền hệ thống',
-    color: '#FFC542',
-    iconColor: '#075A9C',
+    color: '#D97706',
   },
 ];
 
@@ -321,21 +312,36 @@ function StaffPage() {
             index === 1 && total
               ? `${Math.round((value / total) * 100)}% ${card.note}`
               : card.note;
+
           return (
-            <StatCard key={card.title} {...card} value={value} unit="nhân viên" note={note} />
+            <article
+              key={card.title}
+              className="flex min-h-34 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
+            >
+              <h2 className="text-sm font-bold" style={{ color: card.color }}>
+                {card.title}
+              </h2>
+              <div className="pt-2">
+                <p className="flex items-baseline gap-2 text-xl font-bold" style={{ color: card.color }}>
+                  {String(value).padStart(2, '0')}
+                  <span className="text-xs font-normal text-[#526575]">nhân viên</span>
+                </p>
+                <p className="mt-2 text-xs text-[#526575]">{note}</p>
+              </div>
+            </article>
           );
         })}
       </section>
 
       <section
         aria-label="Tìm kiếm và lọc nhân viên"
-        className="grid w-full min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-[17px] xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
+        className="grid w-full min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-4.25 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
       >
         <div className="flex min-w-0 flex-col gap-2">
-          <label className="flex h-10 w-full min-w-0 items-center gap-3 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 sm:max-w-[423px]">
+          <label className="flex h-10 w-full min-w-0 items-center gap-3 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 sm:max-w-105.75">
             <FiSearch
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-[#526575]"
+              className="h-3.5 w-3.5 shrink-0 text-[#526575]"
             />
             <input
               type="search"
@@ -346,12 +352,12 @@ function StaffPage() {
                 setPage(1);
               }}
               placeholder="Tìm theo tên, email, số điện thoại..."
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#526575]"
+              className="h-full min-w-0 flex-1 bg-transparent text-xs text-[#526575] outline-none placeholder:text-[#526575]"
             />
           </label>
 
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-[176px]">
+            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-44">
               <select
                 aria-label="Lọc theo vai trò"
                 value={roleFilter}
@@ -370,7 +376,7 @@ function StaffPage() {
                 className="h-4 w-4 shrink-0 rotate-90 text-[#526575]"
               />
             </label>
-            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-[176px]">
+            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-44">
               <select
                 aria-label="Lọc theo trạng thái"
                 value={statusFilter}
@@ -398,7 +404,7 @@ function StaffPage() {
             >
               <FiRefreshCw
                 aria-hidden="true"
-                className={`h-4 w-4 ${loading ? 'motion-safe:animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`}
               />
             </button>
           </div>
@@ -409,7 +415,7 @@ function StaffPage() {
             type="button"
             onClick={exportCsv}
             disabled={!staffMembers.length}
-            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-semibold text-[#0D8BEA] hover:bg-[#E8F5FF] disabled:opacity-50"
+            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#E8F5FF] disabled:opacity-50"
           >
             <FiDownload aria-hidden="true" className="h-4 w-4" />
             Xuất Excel
@@ -417,7 +423,7 @@ function StaffPage() {
           <button
             type="button"
             onClick={() => setAddModalOpen(true)}
-            className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-semibold text-white hover:bg-[#075A9C]"
+            className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
           >
             <FiPlus aria-hidden="true" className="h-4 w-4" />
             Thêm nhân viên
@@ -428,33 +434,31 @@ function StaffPage() {
       <section className="w-full min-w-0 overflow-hidden rounded-xl border border-[#DCECF8] bg-white">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-[#DCECF8] px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-[#075A9C]">Danh sách nhân viên</h1>
-            <span className="rounded-md bg-[#E8F5FF] px-2 py-1 text-sm font-semibold text-[#0D8BEA]">
+            <h2 className="text-lg font-bold text-[#075A9C]">Danh sách nhân viên</h2>
+            <span className="rounded-md bg-[#E8F5FF] px-2 py-1 text-[10px] font-semibold text-[#0D8BEA]">
               {staffMembers.length} kết quả
             </span>
           </div>
-          <p className="text-sm text-[#526575]">Sắp xếp: Thứ tự tăng dần</p>
+          <p className="text-xs text-[#526575]">Sắp xếp: Thứ tự tăng dần</p>
         </div>
 
         <div className="w-full overflow-x-auto">
-          <table className="w-full min-w-[1000px] table-fixed border-collapse text-sm">
+          <table className="w-full min-w-225 table-fixed border-collapse text-sm">
             <colgroup>
-              <col style={{ width: '4%' }} />
-              <col style={{ width: '16%' }} />
-              <col style={{ width: '11%' }} />
-              <col style={{ width: '19%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '11%' }} />
+              <col style={{ width: '5.3%' }} />
+              <col style={{ width: '16.9%' }} />
+              <col style={{ width: '12.7%' }} />
+              <col style={{ width: '21.3%' }} />
+              <col style={{ width: '13.8%' }} />
+              <col style={{ width: '15.5%' }} />
+              <col style={{ width: '14.5%' }} />
             </colgroup>
-            <thead className="bg-[#F7FBFF] text-sm font-semibold text-[#526575]">
+            <thead className="bg-[#F7FBFF] text-sm font-bold text-[#526575]">
               <tr className="h-12 border-b border-[#DCECF8]">
                 <th scope="col" className="px-2 text-center">#</th>
                 <th scope="col" className="px-2 text-left">NHÂN VIÊN</th>
                 <th scope="col" className="px-2 text-center">ĐIỆN THOẠI</th>
                 <th scope="col" className="px-2 text-left">EMAIL</th>
-                <th scope="col" className="px-2 text-center">CCCD / HỘ CHIẾU</th>
                 <th scope="col" className="px-2 text-center">VAI TRÒ</th>
                 <th scope="col" className="px-2 text-center">TRẠNG THÁI</th>
                 <th scope="col" className="px-2 text-center">THAO TÁC</th>
@@ -486,17 +490,14 @@ function StaffPage() {
                       {(currentPage - 1) * pageSize + index + 1}
                     </td>
                     <td className="truncate px-2 text-left">
-                      <span className="font-semibold text-[#075A9C]">{staff.name}</span>
+                      <span>{staff.name}</span>
                       {self && <span className="ml-1 text-sm text-[#0D8BEA]">(bạn)</span>}
                     </td>
                     <td className="whitespace-nowrap px-2 text-center">{staff.phone || '—'}</td>
                     <td className="truncate px-2 text-left">{staff.email || '—'}</td>
-                    <td className="whitespace-nowrap px-2 text-center">
-                      {maskIdentification(staff.identification) || '—'}
-                    </td>
                     <td className="px-2 text-center">
                       <span
-                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full border px-[10px] py-[2px] text-sm font-semibold ${
+                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-semibold ${
                           staff.role === 'Quản trị viên'
                             ? 'border-[#075A9C] bg-[#075A9C] text-white'
                             : 'border-[#0D8BEA] bg-white text-[#0D8BEA]'
@@ -552,7 +553,7 @@ function StaffPage() {
               })}
               {!visibleStaff.length && (
                 <tr>
-                  <td colSpan="8" className="h-20 text-center text-sm text-[#526575]">
+                  <td colSpan="7" className="h-20 text-center text-sm text-[#526575]">
                     {loading ? (
                       'Đang tải danh sách nhân viên...'
                     ) : loadError ? (
@@ -576,7 +577,7 @@ function StaffPage() {
           </table>
         </div>
 
-        <footer className="flex flex-col items-center gap-1 border-t border-[#DCECF8] px-4 py-2 text-sm text-[#526575]">
+        <footer className="flex flex-col items-center gap-1 border-t border-[#DCECF8] px-4 py-2 text-xs text-[#526575]">
           <nav aria-label="Phân trang danh sách nhân viên" className="flex items-center gap-1">
             <button
               type="button"
@@ -585,7 +586,7 @@ function StaffPage() {
               onClick={() => setPage(Math.max(1, currentPage - 1))}
               className="flex h-7 w-7 items-center justify-center rounded disabled:cursor-not-allowed"
             >
-              <FiChevronLeft aria-hidden="true" className="h-4 w-4" />
+              <FiChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
             {Array.from({ length: pageCount }, (_, index) => index + 1).map(
               (pageNumber) => (
@@ -596,7 +597,7 @@ function StaffPage() {
                   onClick={() => setPage(pageNumber)}
                   className={`flex h-7 min-w-7 items-center justify-center rounded px-2 ${
                     pageNumber === currentPage
-                      ? 'bg-[#0D8BEA] font-semibold text-white'
+                      ? 'bg-[#0D8BEA] font-bold text-white'
                       : 'hover:bg-[#F7FBFF]'
                   }`}
                 >
@@ -611,7 +612,7 @@ function StaffPage() {
               onClick={() => setPage(Math.min(pageCount, currentPage + 1))}
               className="flex h-7 w-7 items-center justify-center rounded disabled:cursor-not-allowed"
             >
-              <FiChevronRight aria-hidden="true" className="h-4 w-4" />
+              <FiChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           </nav>
           <p>

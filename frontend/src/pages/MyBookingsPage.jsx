@@ -27,6 +27,7 @@ import {
   getBookingDetail,
   getMyBookings,
 } from '../services/customerPortalService';
+import { getCustomerUser } from '../utils/auth';
 
 const bookingStatuses = [
   { value: 'Pending', label: 'Chờ xác nhận' },
@@ -46,17 +47,7 @@ const statusStyles = {
 };
 
 function getCustomer() {
-  for (const key of ['customerUser', 'user']) {
-    const value = localStorage.getItem(key);
-    if (!value) continue;
-    try {
-      const customer = JSON.parse(value);
-      if (customer && typeof customer === 'object') return customer;
-    } catch (error) {
-      console.error(`Không thể đọc tài khoản từ ${key}.`, error);
-    }
-  }
-  return null;
+  return getCustomerUser();
 }
 
 const formatPrice = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
@@ -126,8 +117,7 @@ function MyBookingsPage() {
 
   useEffect(() => {
     let active = true;
-    const token = localStorage.getItem('accessToken') || localStorage.getItem('token');
-    if (!token) {
+    if (!getCustomerUser()) {
       setAuthRequired(true);
       setBookings([]);
       setLoading(false);

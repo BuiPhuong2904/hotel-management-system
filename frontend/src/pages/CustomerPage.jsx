@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
-  FiAlertCircle,
   FiChevronLeft,
   FiChevronRight,
   FiEdit2,
   FiEye,
-  FiHome,
   FiLock,
   FiPlus,
   FiRefreshCw,
   FiSearch,
   FiUnlock,
-  FiUsers,
 } from 'react-icons/fi';
 import AddCustomerModal from '../components/AddCustomerModal';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -20,7 +17,6 @@ import CustomerDetailDrawer from '../components/CustomerDetailDrawer';
 import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import EditCustomerModal from '../components/EditCustomerModal';
 import LockAccountModal from '../components/LockAccountModal';
-import StatCard from '../components/StatCard';
 import ToastNotification from '../components/ToastNotification';
 import { getErrorMessage } from '../services/apiClient';
 import {
@@ -45,19 +41,16 @@ const ALL = 'Tất cả';
 const pageSize = 5;
 const SEARCH_DEBOUNCE_MS = 300;
 
-// Màu ô icon theo palette: xanh đậm, xanh chủ đạo, đỏ lỗi, vàng nhấn (icon xanh đậm cho đủ tương phản)
 const summaryCards = [
-  { metric: 'Total', title: 'Tổng khách hàng', icon: FiUsers, unit: 'khách', note: 'Tổng hồ sơ khách hàng', color: '#075A9C' },
-  { metric: 'Staying', title: 'Khách đang lưu trú', icon: FiHome, unit: 'khách', note: 'Có phiếu thuê đang lưu trú', color: '#0D8BEA' },
-  { metric: 'Blocked', title: 'Tài khoản bị khóa', icon: FiLock, unit: 'tài khoản', note: 'Cần rà soát', color: '#D9534F' },
+  { metric: 'Total', title: 'TỔNG KHÁCH HÀNG', unit: 'khách', note: 'Tổng hồ sơ khách hàng', color: '#075A9C' },
+  { metric: 'Staying', title: 'KHÁCH ĐANG LƯU TRÚ', unit: 'khách', note: 'Có phiếu thuê đang lưu trú', color: '#0D8BEA' },
+  { metric: 'Blocked', title: 'TÀI KHOẢN BỊ KHÓA', unit: 'tài khoản', note: 'Cần rà soát', color: '#D9534F' },
   {
     metric: 'Incomplete',
-    title: 'Hồ sơ cần bổ sung',
-    icon: FiAlertCircle,
+    title: 'HỒ SƠ CẦN BỔ SUNG',
     unit: 'hồ sơ',
     note: 'Thiếu Email/CCCD',
-    color: '#FFC542',
-    iconColor: '#075A9C',
+    color: '#D97706',
   },
 ];
 
@@ -260,7 +253,7 @@ function CustomerPage() {
   };
 
   const headerCellClass =
-    'h-12 border-b-2 border-[#DCECF8] bg-[#F7FBFF] px-3 py-3 text-sm font-semibold tracking-wide text-[#526575]';
+    'h-12 border-b-2 border-[#DCECF8] bg-[#F8FAFC] px-3 py-3 text-sm font-bold tracking-wide text-[#526575]';
   const bodyCellClass =
     'h-12 border-b border-[#DCECF8] px-3 py-3 text-sm text-[#526575]';
 
@@ -270,14 +263,34 @@ function CustomerPage() {
         aria-label="Thống kê khách hàng"
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {summaryCards.map(({ metric, ...card }) => (
-          <StatCard key={metric} {...card} value={Number(summary[metric] || 0)} />
-        ))}
+        {summaryCards.map((card) => {
+          const value = Number(summary[card.metric] || 0);
+
+          return (
+            <article
+              key={card.metric}
+              className="flex h-34 min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
+            >
+              <h2 className="whitespace-nowrap text-sm font-bold" style={{ color: card.color }}>
+                {card.title}
+              </h2>
+              <div className="flex min-h-0 flex-1 flex-col pt-1">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xl font-bold leading-7" style={{ color: card.color }}>
+                    {String(value).padStart(2, '0')}
+                  </span>
+                  <span className="text-xs text-[#526575]">{card.unit}</span>
+                </div>
+                <p className="mt-1 text-xs text-[#526575]">{card.note}</p>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       <div className="flex flex-col gap-3 rounded-xl border border-[#DCECF8] bg-white p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
         <div className="flex min-w-0 gap-3">
-          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 sm:w-105 sm:flex-none">
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 sm:w-92.25 sm:flex-none">
             <FiSearch aria-hidden="true" className="h-4 w-4 shrink-0 text-[#526575]" />
             <input
               type="search"
@@ -287,7 +300,7 @@ function CustomerPage() {
                 setPage(1);
               }}
               placeholder="Tìm theo tên khách, số điện thoại, CCCD/Hộ chiếu..."
-              className="min-w-0 flex-1 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#526575]"
+              className="min-w-0 flex-1 bg-transparent text-xs text-[#526575] outline-none placeholder:text-[#526575]"
               aria-label="Tìm theo tên khách, số điện thoại, CCCD/Hộ chiếu"
             />
           </label>
@@ -326,7 +339,7 @@ function CustomerPage() {
           <button
             type="button"
             onClick={() => setAddModalOpen(true)}
-            className="flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#0D8BEA] px-4 text-sm font-semibold text-white hover:bg-[#075A9C]"
+            className="flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
           >
             <FiPlus aria-hidden="true" className="h-4 w-4" />
             Thêm khách hàng
@@ -337,12 +350,12 @@ function CustomerPage() {
       <section className="min-w-0 overflow-hidden rounded-xl border border-[#DCECF8] bg-white">
         <header className="flex h-14 items-center justify-between border-b border-[#DCECF8] px-4 sm:px-5">
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-[#075A9C]">Danh bạ khách hàng</h1>
-            <span className="rounded-md bg-[#E8F5FF] px-2 py-1 text-sm text-[#0D8BEA]">
+            <h1 className="text-lg font-bold text-[#075A9C]">Danh bạ khách hàng</h1>
+            <span className="rounded-md bg-[#E8F5FF] px-2 py-1 text-xs text-[#0D8BEA]">
               {customers.length} kết quả
             </span>
           </div>
-          <span className="hidden text-sm text-[#526575] sm:inline">
+          <span className="hidden text-xs text-[#526575] sm:inline">
             Sắp xếp: Thứ tự tăng dần
           </span>
         </header>
@@ -351,21 +364,21 @@ function CustomerPage() {
           <table className="w-full min-w-245 table-fixed border-collapse">
             <colgroup>
               <col style={{ width: '4%' }} />
-              <col style={{ width: '17%' }} />
               <col style={{ width: '18%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '15%' }} />
+              <col style={{ width: '12%' }} />
               <col style={{ width: '14%' }} />
-              <col style={{ width: '9%' }} />
+              <col style={{ width: '12%' }} />
               <col style={{ width: '13%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '11%' }} />
             </colgroup>
             <thead>
               <tr>
                 <th scope="col" className={`${headerCellClass} text-center`}>#</th>
                 <th scope="col" className={`${headerCellClass} text-left`}>KHÁCH HÀNG</th>
-                <th scope="col" className={`${headerCellClass} text-left`}>LIÊN HỆ</th>
+                <th scope="col" className={`${headerCellClass} text-center`}>ĐIỆN THOẠI</th>
                 <th scope="col" className={`${headerCellClass} text-center`}>CCCD / HỘ CHIẾU</th>
-                <th scope="col" className={`${headerCellClass} text-center`}>LƯU TRÚ</th>
+                <th scope="col" className={`${headerCellClass} text-center`}>LỊCH SỬ LƯU TRÚ</th>
                 <th scope="col" className={`${headerCellClass} text-right`}>TỔNG CHI TIÊU</th>
                 <th scope="col" className={`${headerCellClass} text-center`}>TRẠNG THÁI</th>
                 <th scope="col" className={`${headerCellClass} text-center`}>THAO TÁC</th>
@@ -392,17 +405,11 @@ function CustomerPage() {
                   <td className={`${bodyCellClass} text-center`}>
                     {(currentPage - 1) * pageSize + index + 1}
                   </td>
-                  <td className={`${bodyCellClass} text-left`}>
-                    <p className="truncate font-semibold text-[#075A9C]">{customer.name}</p>
-                    <p className="truncate" title={customer.username}>
-                      @{customer.username}
-                    </p>
+                  <td className={`${bodyCellClass} truncate text-left`}>
+                    {customer.name}
                   </td>
-                  <td className={`${bodyCellClass} text-left`}>
+                  <td className={`${bodyCellClass} text-center`}>
                     <p className="truncate">{formatPhone(customer.phone)}</p>
-                    <p className="truncate" title={customer.email || undefined}>
-                      {customer.email || 'Chưa có email'}
-                    </p>
                   </td>
                   <td className={`${bodyCellClass} text-center`}>
                     {maskIdentification(customer.identification) || '—'}
@@ -517,9 +524,9 @@ function CustomerPage() {
                 type="button"
                 aria-current={pageNumber === currentPage ? 'page' : undefined}
                 onClick={() => setPage(pageNumber)}
-                className={`h-8 min-w-8 rounded px-2 text-sm ${
+                className={`h-8 min-w-8 rounded px-2 text-xs ${
                   pageNumber === currentPage
-                    ? 'bg-[#0D8BEA] font-semibold text-white'
+                    ? 'bg-[#0D8BEA] font-bold text-white'
                     : 'text-[#526575] hover:bg-[#F7FBFF]'
                 }`}
               >
@@ -536,7 +543,7 @@ function CustomerPage() {
               <FiChevronRight aria-hidden="true" className="h-4 w-4" />
             </button>
           </nav>
-          <p className="text-sm text-[#526575]">
+          <p className="text-xs text-[#526575]">
             {customers.length
               ? `Hiển thị ${(currentPage - 1) * pageSize + 1}–${Math.min(
                   currentPage * pageSize,

@@ -23,7 +23,7 @@ function LockAccountModal({ customer, busy = false, onClose, onConfirm }) {
         className="flex w-full max-w-[400px] flex-col gap-6 rounded-xl bg-white p-6 shadow-[0_12px_24px_rgba(0,0,0,0.2)]"
       >
         <div className="flex flex-col gap-2">
-          <h2 id="lock-customer-title" className="text-[28px] font-bold leading-tight text-[#075A9C]">
+          <h2 id="lock-customer-title" className="text-2xl font-bold text-[#075A9C]">
             Khóa tài khoản?
           </h2>
           <p className="text-sm leading-5 text-[#526575]">
@@ -36,7 +36,7 @@ function LockAccountModal({ customer, busy = false, onClose, onConfirm }) {
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="h-10 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-semibold text-[#526575] hover:bg-[#E8F5FF] disabled:opacity-60"
+            className="h-[39px] rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF] disabled:opacity-60"
           >
             Hủy bỏ
           </button>
@@ -44,7 +44,7 @@ function LockAccountModal({ customer, busy = false, onClose, onConfirm }) {
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="h-10 rounded-lg bg-[#D9534F] px-4 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+            className="h-[39px] rounded-lg bg-[#D9534F] px-4 text-sm font-bold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
           >
             {busy ? 'Đang khóa...' : 'Khóa'}
           </button>

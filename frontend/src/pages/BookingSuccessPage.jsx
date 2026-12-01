@@ -22,6 +22,7 @@ import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import { logout as logoutSession } from '../services/authService';
 import ToastNotification from '../components/ToastNotification';
+import { getCustomerUser } from '../utils/auth';
 
 function readBookingFinal() {
   const value = sessionStorage.getItem('bookingFinal');
@@ -51,17 +52,7 @@ const bookingStatusLabel = (status) => ({
 }[status] || status || 'Không xác định');
 
 function getCustomer() {
-  for (const key of ['customerUser', 'user']) {
-    const value = localStorage.getItem(key);
-    if (!value) continue;
-    try {
-      const customer = JSON.parse(value);
-      if (customer && typeof customer === 'object') return customer;
-    } catch (error) {
-      console.error(`Không thể đọc tài khoản từ ${key}.`, error);
-    }
-  }
-  return null;
+  return getCustomerUser();
 }
 
 function BookingSuccessPage() {

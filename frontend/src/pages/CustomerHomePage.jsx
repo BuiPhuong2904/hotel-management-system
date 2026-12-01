@@ -31,37 +31,12 @@ import {
   getPublicRoomTypes,
   parseUiDate,
 } from '../services/customerPortalService';
+import { getCustomerUser } from '../utils/auth';
 
 const createDate = (year, month, day) => new Date(year, month - 1, day);
 
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-
-const readCustomer = () => {
-  const storedUser = localStorage.getItem('user');
-  const storedCustomer = localStorage.getItem('customerUser');
-
-  for (const value of [storedCustomer, storedUser]) {
-    if (!value) {
-      continue;
-    }
-
-    try {
-      const customer = JSON.parse(value);
-      if (
-        customer &&
-        typeof customer === 'object' &&
-        (value === storedCustomer || !customer.role || customer.role === 'customer')
-      ) {
-        return customer;
-      }
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-};
 
 // Static UI - DB không lưu
 const roomTypePresentation = {
@@ -299,7 +274,7 @@ const getChatReply = (question) => {
 function CustomerHomePage() {
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
-  const [customer, setCustomer] = useState(readCustomer);
+  const [customer, setCustomer] = useState(getCustomerUser);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [defaultDates] = useState(getDefaultSearchDates);
   const [checkIn, setCheckIn] = useState(() => parseUiDate(defaultDates.checkIn));
@@ -407,7 +382,7 @@ function CustomerHomePage() {
   }, [openCalendar]);
 
   useEffect(() => {
-    const syncCustomer = () => setCustomer(readCustomer());
+    const syncCustomer = () => setCustomer(getCustomerUser());
     window.addEventListener('storage', syncCustomer);
     return () => window.removeEventListener('storage', syncCustomer);
   }, []);

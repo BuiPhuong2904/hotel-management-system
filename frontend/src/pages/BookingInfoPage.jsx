@@ -29,6 +29,7 @@ import {
   getBookingSettings,
   parseUiDate,
 } from '../services/customerPortalService';
+import { getCustomerUser } from '../utils/auth';
 
 const formatPrice = (price) => `${Number(price).toLocaleString('vi-VN')} đ`;
 const PHONE_PATTERN = /^\+?\d{9,15}$/;
@@ -86,17 +87,7 @@ function readPendingBooking() {
 }
 
 function getCustomer() {
-  for (const key of ['customerUser', 'user']) {
-    const value = localStorage.getItem(key);
-    if (!value) continue;
-    try {
-      const customer = JSON.parse(value);
-      if (customer && typeof customer === 'object') return customer;
-    } catch (error) {
-      console.error(`Không thể đọc tài khoản từ ${key}.`, error);
-    }
-  }
-  return null;
+  return getCustomerUser();
 }
 
 function getInitialContact() {

@@ -32,7 +32,7 @@ function ConfirmDialog({
         className="flex w-full max-w-[400px] flex-col gap-6 rounded-xl bg-white p-6 shadow-[0_12px_24px_rgba(0,0,0,0.2)]"
       >
         <div className="flex flex-col gap-2">
-          <h2 id="confirm-dialog-title" className="text-[28px] font-bold leading-tight text-[#075A9C]">
+          <h2 id="confirm-dialog-title" className="text-2xl font-bold text-[#075A9C]">
             {title}
           </h2>
           <div className="text-sm leading-5 text-[#526575]">{children}</div>

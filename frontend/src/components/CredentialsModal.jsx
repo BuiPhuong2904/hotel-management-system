@@ -36,7 +36,7 @@ function CredentialsModal({ name, credentials, onClose }) {
         className="flex w-full max-w-[440px] flex-col gap-5 rounded-xl bg-white p-6 shadow-[0_12px_24px_rgba(0,0,0,0.2)]"
       >
         <header className="flex items-start justify-between gap-4">
-          <h2 id="credentials-title" className="text-[28px] font-bold leading-tight text-[#075A9C]">
+          <h2 id="credentials-title" className="text-2xl font-bold text-[#075A9C]">
             Thông tin đăng nhập
           </h2>
           <button

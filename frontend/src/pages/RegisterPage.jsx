@@ -57,11 +57,11 @@ function RegisterField({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold text-[#075A9C]">
+      <label htmlFor={id} className="block text-sm font-bold text-[#075A9C]">
         {label}
       </label>
       <div className="flex h-10 items-center gap-3 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA] focus-within:ring-1 focus-within:ring-[#0D8BEA]">
-        <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-[#526575]" />
+        <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-[#64748B]" />
         <input
           id={id}
           name={id}
@@ -70,7 +70,7 @@ function RegisterField({
           onChange={onChange}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#526575]"
+          className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#075A9C] outline-none placeholder:text-[#64748B]"
         />
         {action}
       </div>
@@ -185,12 +185,12 @@ function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-[#F7FBFF] lg:flex-row">
+    <div className="flex min-h-screen w-full flex-col bg-[#F8FAFC] lg:flex-row">
       <section
         className="flex min-h-170 w-full flex-col justify-between bg-[#075A9C] bg-cover bg-center p-8 lg:sticky lg:top-0 lg:h-screen lg:w-1/2 lg:p-12"
         style={{
           backgroundImage:
-            "linear-gradient(125deg, rgb(7 90 156 / 92%) 0%, rgb(7 90 156 / 86%) 55%, rgb(13 139 234 / 78%) 100%), url('/images/login-hotel.jpeg')",
+            "linear-gradient(125deg, rgb(7 90 156 / 88%), rgb(10 77 130 / 92%)), url('/images/login-hotel.jpeg')",
         }}
       >
         <header className="flex items-center gap-3.5">
@@ -198,8 +198,8 @@ function RegisterPage() {
             <FiHome aria-hidden="true" className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-2xl font-extrabold tracking-wide text-white">GRAND HOTEL</p>
-            <p className="text-sm text-[#E8F5FF]">
+            <h1 className="text-3xl font-bold text-white">GRAND HOTEL</h1>
+            <p className="text-xs text-blue-100">
               Nghỉ dưỡng Đẳng cấp &amp; Dịch vụ Tận tâm
             </p>
           </div>
@@ -207,10 +207,10 @@ function RegisterPage() {
 
         <div className="my-12 flex flex-col gap-6 lg:my-0">
           <div className="space-y-3">
-            <h1 className="text-[40px] font-extrabold leading-tight text-balance text-white xl:text-5xl">
+            <h2 className="text-4xl font-bold text-white">
               Trở thành thành viên Grand Hotel
-            </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-[#E8F5FF]">
+            </h2>
+            <p className="max-w-2xl text-xl leading-relaxed text-blue-100">
               Tạo tài khoản miễn phí để nhận ngay đặc quyền đặt phòng giá ưu đãi và quản lý kỳ nghỉ của bạn mọi lúc, mọi nơi.
             </p>
           </div>
@@ -222,10 +222,10 @@ function RegisterPage() {
                 className="rounded-xl border border-white/20 bg-white/10 p-4 text-white backdrop-blur-sm"
               >
                 <span className="mb-3 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
-                  <Icon aria-hidden="true" className="h-4 w-4 text-[#FFC542]" />
+                  <Icon aria-hidden="true" className="h-4 w-4" />
                 </span>
-                <h2 className="mb-1 text-base font-semibold">{title}</h2>
-                <p className="text-sm leading-relaxed text-[#E8F5FF]">
+                <h3 className="mb-1 text-sm font-bold">{title}</h3>
+                <p className="text-xs leading-relaxed text-blue-100">
                   {description}
                 </p>
               </article>
@@ -233,7 +233,7 @@ function RegisterPage() {
           </div>
         </div>
 
-        <footer className="flex flex-wrap justify-between gap-3 border-t border-white/15 pt-5 text-sm text-[#DCECF8]">
+        <footer className="flex flex-wrap justify-between gap-3 border-t border-white/15 pt-5 text-xs text-blue-200">
           <p>
             Hotline hỗ trợ 24/7: <strong>1900 6868</strong> • © 2026 Grand Hotel
           </p>
@@ -241,11 +241,11 @@ function RegisterPage() {
         </footer>
       </section>
 
-      <section className="flex min-h-screen w-full flex-col justify-between overflow-y-auto bg-[#F7FBFF] p-8 lg:w-1/2 lg:p-12">
+      <section className="flex min-h-screen w-full flex-col justify-between overflow-y-auto bg-[#F8FAFC] p-8 lg:w-1/2 lg:p-12">
         <div>
           <Link
             to="/customer"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[#526575] hover:text-[#075A9C]"
+            className="inline-flex items-center gap-2 text-sm font-medium text-[#64748B] hover:text-[#075A9C]"
           >
             <FiArrowLeft aria-hidden="true" className="h-4 w-4" />
             Quay lại trang chủ
@@ -254,7 +254,7 @@ function RegisterPage() {
 
         <main className="my-auto mx-auto w-full max-w-135 py-6">
           <div className="rounded-2xl border border-[#DCECF8] bg-white p-8 sm:p-10 shadow-[0_4px_8px_rgba(7,90,156,0.06)]">
-            <h2 className="mb-5 text-center text-[28px] font-bold leading-tight text-[#075A9C]">
+            <h2 className="mb-5 text-center text-2xl font-bold text-[#075A9C]">
               Đăng ký tài khoản mới
             </h2>
 
@@ -316,7 +316,7 @@ function RegisterPage() {
                       type="button"
                       aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                       onClick={() => setShowPassword((visible) => !visible)}
-                      className="shrink-0 text-[#526575] hover:text-[#075A9C]"
+                      className="shrink-0 text-[#64748B] hover:text-[#075A9C]"
                     >
                       {showPassword ? (
                         <FiEyeOff aria-hidden="true" className="h-4 w-4" />
@@ -346,7 +346,7 @@ function RegisterPage() {
                       onClick={() =>
                         setShowConfirmPassword((visible) => !visible)
                       }
-                      className="shrink-0 text-[#526575] hover:text-[#075A9C]"
+                      className="shrink-0 text-[#64748B] hover:text-[#075A9C]"
                     >
                       {showConfirmPassword ? (
                         <FiEyeOff aria-hidden="true" className="h-4 w-4" />
@@ -358,7 +358,7 @@ function RegisterPage() {
                 />
               </div>
 
-              <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-[#526575]">
+              <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-[#64748B]">
                 <input
                   type="checkbox"
                   checked={agreeTerms}
@@ -367,11 +367,11 @@ function RegisterPage() {
                 />
                 <span>
                   Tôi đồng ý với{' '}
-                  <span className="font-semibold text-[#0D8BEA]">
+                  <span className="font-bold text-[#0D8BEA]">
                     Điều khoản dịch vụ
                   </span>{' '}
                   và{' '}
-                  <span className="font-semibold text-[#0D8BEA]">
+                  <span className="font-bold text-[#0D8BEA]">
                     Chính sách bảo mật
                   </span>{' '}
                   của Grand Hotel.
@@ -381,14 +381,14 @@ function RegisterPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-base font-semibold text-white hover:bg-[#075A9C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C] disabled:cursor-wait disabled:opacity-70"
+                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C] disabled:cursor-wait disabled:opacity-70"
               >
                 <FiUser aria-hidden="true" className="h-4 w-4" />
                 {submitting ? 'Đang tạo tài khoản...' : 'Hoàn tất đăng ký'}
               </button>
             </form>
 
-            <div className="my-4 flex items-center gap-3 text-sm text-[#526575]">
+            <div className="my-4 flex items-center gap-3 text-xs text-[#64748B]">
               <span className="h-px flex-1 bg-[#DCECF8]" />
               <span className="shrink-0">Hoặc đăng ký nhanh với</span>
               <span className="h-px flex-1 bg-[#DCECF8]" />
@@ -396,17 +396,17 @@ function RegisterPage() {
 
             <button
               type="button"
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#526575] shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-bold text-[#526575] shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
             >
               <FcGoogle aria-hidden="true" className="h-4 w-4" />
               Tiếp tục với tài khoản Google
             </button>
 
-            <p className="mt-5 border-t border-[#DCECF8] pt-5 text-center text-sm text-[#526575]">
+            <p className="mt-5 border-t border-[#DCECF8] pt-5 text-center text-sm text-[#64748B]">
               Bạn đã có tài khoản Grand Hotel?{' '}
               <Link
                 to={loginLink}
-                className="font-semibold text-[#0D8BEA] hover:underline"
+                className="font-bold text-[#0D8BEA] hover:underline"
               >
                 Đăng nhập ngay
               </Link>
@@ -414,7 +414,7 @@ function RegisterPage() {
           </div>
         </main>
 
-        <p className="mt-4 text-center text-sm text-[#526575]">
+        <p className="mt-4 text-center text-xs text-[#64748B]">
           Nhân sự khách sạn vui lòng sử dụng tài khoản công vụ được cấp bởi Ban
           Quản lý.
         </p>

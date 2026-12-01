@@ -103,6 +103,11 @@ export const getSession = () => {
   return cachedSession;
 };
 
+export const getCustomerUser = () => {
+  const user = getSession()?.user;
+  return user && (user.Role === ROLES.CUSTOMER || user.role === 'customer') ? user : null;
+};
+
 // Token thô đang lưu (kể cả đã hết hạn) để backend trả lỗi TOKEN_EXPIRED rõ ràng
 export const getToken = () => read(TOKEN_KEY);
 

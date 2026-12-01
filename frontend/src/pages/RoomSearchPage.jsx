@@ -31,6 +31,7 @@ import {
   getPublicRoomTypes,
   parseUiDate,
 } from '../services/customerPortalService';
+import { getCustomerUser } from '../utils/auth';
 
 // Static UI - DB không lưu
 const roomTypePresentation = {
@@ -310,20 +311,7 @@ function DatePicker({ label, value, minimumDate, onChange }) {
 }
 
 function getCustomer() {
-  for (const key of ['customerUser', 'user']) {
-    const value = localStorage.getItem(key);
-    if (!value) continue;
-    try {
-      const customer = JSON.parse(value);
-      if (customer && typeof customer === 'object' &&
-        (key === 'customerUser' || !customer.role || customer.role === 'customer')) {
-        return customer;
-      }
-    } catch (error) {
-      console.error(`Không thể đọc tài khoản từ ${key}.`, error);
-    }
-  }
-  return null;
+  return getCustomerUser();
 }
 
 function CustomerHeader({ checkIn, checkOut, guests }) {
