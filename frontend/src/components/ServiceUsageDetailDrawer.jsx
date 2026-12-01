@@ -4,6 +4,27 @@ import { FiX } from 'react-icons/fi';
 const formatPrice = (price) =>
   `${new Intl.NumberFormat('vi-VN').format(Number(price || 0))} đ`;
 
+const formatDateTime = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+
+  const parts = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const getPart = (type) => parts.find((part) => part.type === type)?.value;
+
+  return `${getPart('hour')}:${getPart('minute')} ${getPart('day')}/${getPart(
+    'month',
+  )}/${getPart('year')}`;
+};
+
 function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
   if (!usage) {
     return null;
@@ -22,14 +43,15 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="service-usage-detail-title"
-        className="flex h-full w-full max-w-[480px] flex-col border-l border-[#DCECF8] bg-white px-6 shadow-[-12px_0_24px_rgba(0,0,0,0.12)] motion-safe:animate-[service-usage-drawer-in_220ms_ease-out]"
+        className="flex h-full w-full max-w-120 flex-col border-l border-[#DCECF8] bg-white px-6 shadow-[-12px_0_24px_rgba(0,0,0,0.12)] motion-safe:animate-[service-usage-drawer-in_220ms_ease-out]"
       >
         <header className="flex h-16 shrink-0 items-center justify-between border-b border-[#DCECF8]">
           <h2
             id="service-usage-detail-title"
             className="min-w-0 truncate text-xl font-bold text-[#075A9C] sm:text-2xl"
           >
-            {usage.code} - {usage.service}
+            {usage.code ? `${usage.code} - ` : ''}
+            {usage.service}
           </h2>
           <button
             type="button"
@@ -54,7 +76,7 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
             </div>
             <div className="border-b border-[#DCECF8]/70 pb-3 sm:border-b-0 sm:border-r sm:px-3 sm:pb-0">
               <h3 className="text-sm font-bold text-[#526575]">PHÒNG</h3>
-              <p className="mt-1 break-words text-lg font-bold text-[#075A9C]">
+              <p className="mt-1 wrap-break-word text-lg font-bold text-[#075A9C]">
                 {usage.room} - {usage.customer}
               </p>
             </div>
@@ -73,7 +95,9 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
             <dl className="mt-3 space-y-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="text-[#526575]">Thời gian ghi nhận:</dt>
-                <dd className="text-right text-[#1E293B]">{usage.date}</dd>
+                <dd className="text-right text-[#1E293B]">
+                  {formatDateTime(usage.date)}
+                </dd>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="text-[#526575]">Đơn giá:</dt>
@@ -89,7 +113,7 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="text-[#526575]">Ghi chú:</dt>
-                <dd className="break-words text-right text-[#1E293B]">
+                <dd className="wrap-break-word text-right text-[#1E293B]">
                   {usage.note || 'Chưa có dữ liệu ghi chú'}
                 </dd>
               </div>
@@ -101,7 +125,7 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
               LỊCH SỬ THAO TÁC
             </h3>
             <p className="mt-3 text-sm leading-normal text-[#526575]">
-              {usage.date} | Ghi nhận dịch vụ
+              {formatDateTime(usage.date)} | Ghi nhận dịch vụ
             </p>
             <p className="mt-2 text-xs text-[#526575]">
               Người ghi nhận chưa được lưu trong database.
@@ -109,7 +133,7 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
           </section>
         </div>
 
-        <footer className="flex h-[70px] shrink-0 items-center justify-between border-t border-[#DCECF8] bg-white px-2">
+        <footer className="flex h-17.5 shrink-0 items-center justify-between border-t border-[#DCECF8] bg-white px-2">
           <button
             type="button"
             onClick={onClose}
@@ -119,9 +143,9 @@ function ServiceUsageDetailDrawer({ usage, onClose, onDelete }) {
           </button>
           <button
             type="button"
-            disabled={!usage.isEditable}
+            disabled={!usage.isEditable || usage.isInvoiced}
             onClick={() => onDelete(usage)}
-            className="flex min-h-[43px] items-center justify-center rounded-lg bg-[#D9534F] px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40 sm:px-6"
+            className="flex min-h-10.75 items-center justify-center rounded-lg bg-[#D9534F] px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40 sm:px-6"
           >
             Xóa / Hủy ghi nhận
           </button>

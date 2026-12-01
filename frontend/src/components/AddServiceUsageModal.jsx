@@ -92,7 +92,7 @@ function AddServiceUsageModal({
         aria-modal="true"
         aria-labelledby="add-usage-title"
         onSubmit={handleSubmit}
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[600px] flex-col overflow-hidden rounded-xl bg-white px-6 py-5 shadow-[0_8px_12px_rgba(0,0,0,0.1)]"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-150 flex-col overflow-hidden rounded-xl bg-white px-6 py-5 shadow-[0_8px_12px_rgba(0,0,0,0.1)]"
       >
         <header className="flex shrink-0 items-center justify-between border-b border-[#DCECF8] pb-1">
           <h2
