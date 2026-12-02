@@ -343,9 +343,9 @@ function BookingFormDialog({
         aria-modal="true"
         aria-labelledby="booking-dialog-title"
         onSubmit={handleSubmit}
-        className="flex h-[663px] max-h-[90vh] w-full max-w-[800px] flex-col gap-4 rounded-xl bg-white px-4 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.1)] sm:px-6"
+        className="flex h-165.75 max-h-[90vh] w-full max-w-200 flex-col gap-4 rounded-xl bg-white px-4 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.1)] sm:px-6"
       >
-        <header className="flex min-h-[34px] shrink-0 items-center justify-between border-b border-[#DCECF8]">
+        <header className="flex min-h-8.5 shrink-0 items-center justify-between border-b border-[#DCECF8]">
           <h2
             id="booking-dialog-title"
             className="min-w-0 truncate text-xl font-bold text-[#075A9C] sm:text-2xl"
@@ -390,7 +390,7 @@ function BookingFormDialog({
                   />
                 </FormField>
               </div>
-              <FormField label="Nguồn đặt" className="sm:max-w-[347px]">
+              <FormField label="Nguồn đặt" className="sm:max-w-86.75">
                 <div className="relative">
                   <select
                     value={form.source}
