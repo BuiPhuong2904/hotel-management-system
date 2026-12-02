@@ -5,20 +5,17 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiDownload,
-  FiEdit2,
   FiEye,
-  FiLock,
-  FiPlus,
   FiRefreshCw,
   FiSearch,
-  FiUnlock,
 } from 'react-icons/fi';
+import PromotionDetailDrawer from '../components/PromotionDetailDrawer';
+import { Navigate } from 'react-router-dom';
 import AddPromotionModal from '../components/AddPromotionModal';
 import EditPromotionModal from '../components/EditPromotionModal';
-import PromotionDetailDrawer from '../components/PromotionDetailDrawer';
 import SuspendPromotionModal from '../components/SuspendPromotionModal';
-import ToastNotification from '../components/ToastNotification';
-import { parsePromotionDate, promotionSeedData } from '../data/promotions';
+import { getPromotionsAPI, getPromotionAPI, savePromotionAPI, changePromotionStatusAPI, deletePromotionAPI } from '../services/promotionService';
+import { parsePromotionDate } from '../data/promotions';
 
 const pageSize = 10;
 
@@ -42,28 +39,80 @@ function StatisticCard({ label, value, detail, color }) {
 }
 
 function PromotionPage() {
-  const [promotions, setPromotions] = useState(promotionSeedData);
+  const [promotions, setPromotions] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
   const [startFilter, setStartFilter] = useState('');
   const [endFilter, setEndFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [editingPromotion, setEditingPromotion] = useState(null);
-  const [suspendingPromotion, setSuspendingPromotion] = useState(null);
-  const [toast, setToast] = useState({ message: '', type: 'success' });
+  const [confirmation, setConfirmation] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editor, setEditor] = useState(null);
+  const token = sessionStorage.getItem('roomToken');
+  const [state, setState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    getPromotionsAPI(token, controller.signal).then((rows) => {
+      if (controller.signal.aborted) return;
+      setPromotions(rows);
+      setState('ready');
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      const status = error.response?.status;
+      if (status === 401) {
+        sessionStorage.removeItem('roomToken');
+        sessionStorage.removeItem('roomRole');
+      }
+      setState(status === 401 ? 'login' : status === 403 ? 'forbidden' : 'error');
+    });
+    return () => controller.abort();
+  }, [token, attempt]);
 
   useEffect(() => {
-    if (!toast.message) return undefined;
-    const timeoutId = window.setTimeout(
-      () => setToast({ message: '', type: 'success' }),
-      3500,
-    );
-    return () => window.clearTimeout(timeoutId);
-  }, [toast]);
+    if (selectedId == null || !token) return;
+    const controller = new AbortController();
+    getPromotionAPI(token, selectedId, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setDetail({ id: selectedId, data });
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      if (error.response?.status === 401) {
+        sessionStorage.removeItem('roomToken');
+        sessionStorage.removeItem('roomRole');
+        setState('login');
+      } else if (error.response?.status === 403) {
+        setState('forbidden');
+      } else {
+        setDetail({ id: selectedId, error: error.response?.status === 404
+          ? 'Mã khuyến mãi đã bị xóa hoặc không còn tồn tại.' : 'Không tải được chi tiết khuyến mãi.' });
+      }
+    });
+    return () => controller.abort();
+  }, [selectedId, token, detailAttempt]);
 
-  const selectedPromotion = promotions.find((item) => item.id === selectedId) || null;
+  const selectedPromotion = detail?.id === selectedId ? detail.data : null;
+
+  function handleWriteError(error) {
+    if (error.response?.status === 401) {
+      sessionStorage.removeItem('roomToken');
+      sessionStorage.removeItem('roomRole');
+      setState('login');
+    } else if (error.response?.status === 403) {
+      setState('forbidden');
+    }
+  }
+
+  function openDetail(id) {
+    setDetail(null);
+    setSelectedId(id);
+    setDetailAttempt((value) => value + 1);
+  }
 
   const filteredPromotions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
@@ -94,10 +143,6 @@ function PromotionPage() {
     currentPage * pageSize,
   );
   const usageTotal = promotions.reduce((total, item) => total + item.usageCount, 0);
-  const discountedTotal = promotions.reduce(
-    (total, item) => total + item.totalDiscounted,
-    0,
-  );
   const activeCount = promotions.filter(
     (item) => item.status === 'Đang áp dụng',
   ).length;
@@ -110,71 +155,50 @@ function PromotionPage() {
     setPage(1);
   };
 
-  const showSuccess = (message) => setToast({ message, type: 'success' });
-
-  const createPromotion = (values) => {
-    const duplicate = promotions.some(
-      (promotion) => promotion.code.toLocaleUpperCase('vi') === values.code,
-    );
-    if (duplicate) {
-      setToast({ message: 'Mã khuyến mãi này đã tồn tại.', type: 'error' });
-      return false;
+  async function savePromotion(values) {
+    let saved;
+    try {
+      saved = await savePromotionAPI(token, values);
+    } catch (error) {
+      handleWriteError(error);
+      throw error;
     }
+    setDetail((current) => current?.id === saved.id ? { id: saved.id, data: saved } : current);
+    setPromotions((rows) => values.id == null ? [saved, ...rows] : rows.map((row) => row.id === saved.id ? saved : row));
+    if (values.id == null) setPage(1);
+  }
 
-    setPromotions((current) => [
-      {
-        ...values,
-        id: `${values.code}-${Date.now()}`,
-        usageCount: 0,
-        totalDiscounted: 0,
-        usageHistory: [],
-      },
-      ...current,
-    ]);
-    setPage(1);
-    showSuccess('Tạo mã khuyến mãi thành công.');
-    return true;
-  };
+  function ask(promotion, action) {
+    setActionError('');
+    setNotice('');
+    setConfirmation({ promotion, action });
+  }
 
-  const savePromotion = (values) => {
-    setPromotions((current) =>
-      current.map((promotion) =>
-        promotion.id === values.id ? { ...promotion, ...values } : promotion,
-      ),
-    );
-    setEditingPromotion(null);
-    showSuccess('Cập nhật mã khuyến mãi thành công.');
-    return true;
-  };
-
-  const togglePromotionStatus = (promotion) => {
-    if (promotion.status === 'Đang áp dụng') {
-      setSuspendingPromotion(promotion);
-      return;
+  async function confirmAction() {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
+    const { promotion, action } = confirmation;
+    try {
+      if (action === 'delete') {
+        await deletePromotionAPI(token, promotion.id);
+        setPromotions((rows) => rows.filter((row) => row.id !== promotion.id));
+        setSelectedId((current) => current === promotion.id ? null : current);
+      } else {
+        const status = await changePromotionStatusAPI(token, promotion.id, action === 'activate' ? 'Active' : 'Inactive');
+        setPromotions((rows) => rows.map((row) => row.id === promotion.id ? { ...row, status } : row));
+      }
+      setNotice(action === 'delete' ? 'Đã xóa mã ' + promotion.code : 'Đã cập nhật trạng thái mã ' + promotion.code);
+      setConfirmation(null);
+      setDetail(null);
+      setDetailAttempt((value) => value + 1);
+    } catch (error) {
+      handleWriteError(error);
+      setActionError(error.response?.data?.message || 'Không thực hiện được thao tác. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
     }
-
-    setPromotions((current) =>
-      current.map((item) =>
-        item.id === promotion.id
-          ? { ...item, status: 'Đang áp dụng' }
-          : item,
-      ),
-    );
-    setSuspendingPromotion(null);
-    showSuccess(`Đã kích hoạt lại mã ${promotion.code}.`);
-  };
-
-  const suspendPromotion = () => {
-    if (!suspendingPromotion) return;
-    const { id, code } = suspendingPromotion;
-    setPromotions((current) =>
-      current.map((item) =>
-        item.id === id ? { ...item, status: 'Tạm ngưng' } : item,
-      ),
-    );
-    setSuspendingPromotion(null);
-    showSuccess(`Đã tạm ngưng mã ${code}.`);
-  };
+  }
 
   const exportCsv = () => {
     const headers = [
@@ -185,7 +209,7 @@ function PromotionPage() {
       'Đến ngày',
       'Trạng thái',
       'Lượt sử dụng',
-      'Tổng chiết khấu (VNĐ)',
+      'Hạn mức lượt dùng',
       'Ghi chú',
     ];
     const rows = filteredPromotions.map((promotion) => [
@@ -196,7 +220,7 @@ function PromotionPage() {
       promotion.endDate,
       promotion.status,
       promotion.usageCount,
-      promotion.totalDiscounted,
+      promotion.usageLimit ?? 'Không giới hạn',
       promotion.note,
     ]);
     const escapeCsv = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -232,9 +256,18 @@ function PromotionPage() {
     </label>
   );
 
+  if (!token || state === 'login') return <Navigate replace to="/login?redirect=/promotions" />;
+  if (state === 'loading') return <p role="status">Đang tải khuyến mãi…</p>;
+  if (state === 'forbidden') return <p role="alert">Cần quyền Admin. <a href="/login?redirect=/promotions">Đăng nhập lại</a></p>;
+  if (state === 'error') return <p role="alert">Không tải được danh sách khuyến mãi. <button onClick={() => {
+    setState('loading');
+    setAttempt((value) => value + 1);
+  }}>Thử lại</button></p>;
+
   return (
     <div className="space-y-6 pb-6">
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {notice && <p role="status">{notice}</p>}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatisticCard
           label="TỔNG KHUYẾN MÃI"
           value={String(promotions.length).padStart(2, '0')}
@@ -244,7 +277,7 @@ function PromotionPage() {
         <StatisticCard
           label="ĐANG ÁP DỤNG"
           value={String(activeCount).padStart(2, '0')}
-          detail="Đang có hiệu lực"
+          detail="Mã được kích hoạt"
           color="text-[#2E8B57]"
         />
         <StatisticCard
@@ -252,12 +285,6 @@ function PromotionPage() {
           value={usageTotal}
           detail="Tổng số đơn đã áp mã"
           color="text-[#F97316]"
-        />
-        <StatisticCard
-          label="TỔNG CHIẾT KHẤU"
-          value={formatMoney(discountedTotal)}
-          detail="Tổng tiền đã giảm trừ"
-          color="text-[#075A9C]"
         />
       </section>
 
@@ -289,6 +316,8 @@ function PromotionPage() {
           >
             <FiRefreshCw aria-hidden="true" className="h-4 w-4" />
           </button>
+          <button type="button" className="rounded-lg bg-[#075A9C] px-4 py-2 text-sm font-bold text-white"
+            onClick={() => setEditor({})}>Thêm khuyến mãi</button>
           <button
             type="button"
             onClick={exportCsv}
@@ -297,14 +326,7 @@ function PromotionPage() {
             <FiDownload aria-hidden="true" className="h-4 w-4" />
             Xuất Excel
           </button>
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
-            className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
-          >
-            <FiPlus aria-hidden="true" className="h-4 w-4" />
-            Thêm khuyến mãi
-          </button>
+
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex h-10 min-w-[155px] items-center gap-2 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA]">
@@ -341,11 +363,11 @@ function PromotionPage() {
               {filteredPromotions.length} kết quả
             </span>
           </div>
-          <p className="text-xs text-[#526575]">Sắp xếp: Thứ tự tăng dần</p>
+
         </header>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[930px] table-fixed border-collapse text-sm text-[#526575]">
+          <table className="w-full min-w-[1130px] table-fixed border-collapse text-sm text-[#526575]">
             <colgroup>
               <col className="w-[5%]" />
               <col className="w-[20%]" />
@@ -374,11 +396,11 @@ function PromotionPage() {
                   <tr
                     key={promotion.id}
                     tabIndex={0}
-                    onClick={() => setSelectedId(promotion.id)}
+                    onClick={() => openDetail(promotion.id)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault();
-                        setSelectedId(promotion.id);
+                        openDetail(promotion.id);
                       }
                     }}
                     className={`cursor-pointer border-b border-[#DCECF8] text-sm transition-colors ${
@@ -390,6 +412,9 @@ function PromotionPage() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-left font-medium">
                       {promotion.code}
+                      <div className="text-xs font-normal text-[#526575]">
+                        Đã dùng {promotion.usageCount} · Hạn mức: {promotion.usageLimit ?? 'Không giới hạn'}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-center">
                       {promotion.discountPercent}%
@@ -417,46 +442,21 @@ function PromotionPage() {
                           title="Xem chi tiết"
                           onClick={(event) => {
                             event.stopPropagation();
-                            setSelectedId(promotion.id);
+                            openDetail(promotion.id);
                           }}
                           className="rounded p-1 text-[#526575] hover:bg-[#DCECF8]"
                         >
                           <FiEye aria-hidden="true" className="h-4 w-4" />
                         </button>
-                        <button
-                          type="button"
-                          aria-label={`Chỉnh sửa ${promotion.code}`}
-                          title="Chỉnh sửa"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setEditingPromotion(promotion);
-                          }}
-                          className="rounded p-1 text-[#0D8BEA] hover:bg-[#E8F5FF]"
-                        >
-                          <FiEdit2 aria-hidden="true" className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={
-                            isActive
-                              ? `Tạm ngưng ${promotion.code}`
-                              : `Kích hoạt ${promotion.code}`
-                          }
-                          title={isActive ? 'Tạm ngưng' : 'Kích hoạt lại'}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            togglePromotionStatus(promotion);
-                          }}
-                          className={`rounded p-1 hover:bg-[#F7FBFF] ${
-                            isActive ? 'text-[#D9534F]' : 'text-[#2E8B57]'
-                          }`}
-                        >
-                          {isActive ? (
-                            <FiLock aria-hidden="true" className="h-4 w-4" />
-                          ) : (
-                            <FiUnlock aria-hidden="true" className="h-4 w-4" />
-                          )}
-                        </button>
+                        <button type="button" aria-label={`Sửa ${promotion.code}`}
+                          onClick={(event) => { event.stopPropagation(); setEditor(promotion); }}
+                          className="rounded px-2 py-1 text-[#075A9C]">Sửa</button>
+                        <button type="button" aria-label={`Đổi trạng thái ${promotion.code}`}
+                          onClick={(event) => { event.stopPropagation(); ask(promotion, isActive ? 'suspend' : 'activate'); }}
+                          className="rounded px-2 py-1 text-[#075A9C]">{isActive ? 'Tạm ngưng' : 'Kích hoạt'}</button>
+                        <button type="button" aria-label={`Xóa ${promotion.code}`}
+                          onClick={(event) => { event.stopPropagation(); ask(promotion, 'delete'); }}
+                          className="rounded px-2 py-1 text-red-700">Xóa</button>
                       </div>
                     </td>
                   </tr>
@@ -531,36 +531,26 @@ function PromotionPage() {
         </div>
       </section>
 
-      {addModalOpen && (
-        <AddPromotionModal
-          promotions={promotions}
-          onClose={() => setAddModalOpen(false)}
-          onCreate={createPromotion}
-        />
-      )}
-      {editingPromotion && (
-        <EditPromotionModal
-          promotion={editingPromotion}
-          promotions={promotions}
-          onClose={() => setEditingPromotion(null)}
-          onSave={savePromotion}
-        />
+      {editor && (editor.id == null
+        ? <AddPromotionModal promotions={promotions} onClose={() => setEditor(null)} onCreate={savePromotion} />
+        : <EditPromotionModal promotion={editor} promotions={promotions} onClose={() => setEditor(null)} onSave={savePromotion} />)}
+      {confirmation && <SuspendPromotionModal promotion={confirmation.promotion} action={confirmation.action}
+        busy={busy} error={actionError} onCancel={() => { if (!busy) setConfirmation(null); }} onConfirm={confirmAction} />}
+      {selectedId != null && !selectedPromotion && (
+        <div role="dialog" aria-label="Chi tiết khuyến mãi" className="fixed inset-y-0 right-0 z-40 w-full max-w-[600px] border-l bg-white p-6 shadow-xl">
+          <button onClick={() => setSelectedId(null)}>Đóng chi tiết khuyến mãi</button>
+          {detail?.id === selectedId && detail.error
+            ? <p role="alert">{detail.error} <button onClick={() => { setDetail(null); setDetailAttempt((value) => value + 1); }}>Thử lại</button></p>
+            : <p role="status">Đang tải chi tiết…</p>}
+        </div>
       )}
       {selectedPromotion && (
         <PromotionDetailDrawer
           promotion={selectedPromotion}
+          onToggleStatus={(promotion) => ask(promotion, promotion.status === 'Đang áp dụng' ? 'suspend' : 'activate')}
           onClose={() => setSelectedId(null)}
-          onToggleStatus={togglePromotionStatus}
         />
       )}
-      {suspendingPromotion && (
-        <SuspendPromotionModal
-          promotion={suspendingPromotion}
-          onCancel={() => setSuspendingPromotion(null)}
-          onConfirm={suspendPromotion}
-        />
-      )}
-      <ToastNotification message={toast.message} type={toast.type} />
     </div>
   );
 }

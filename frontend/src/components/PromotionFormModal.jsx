@@ -17,6 +17,7 @@ const emptyValues = {
 };
 
 const getFormValues = (values) => ({
+  usageLimit: String(values.usageLimit ?? ''),
   code: values.code || '',
   discountPercent: String(values.discountPercent ?? ''),
   maxDiscount: String(values.maxDiscount ?? ''),
@@ -36,18 +37,19 @@ function PromotionFormModal({
   mode,
 }) {
   const [form, setForm] = useState(() => getFormValues(initialValues));
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
+      if (!saving && event.key === 'Escape') {
         onClose();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, saving]);
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -64,7 +66,7 @@ function PromotionFormModal({
     setForm((current) => ({ ...current, [name]: fromDateInputValue(value) }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const code = form.code.trim().toLocaleUpperCase('vi');
     const discountPercent = Number(form.discountPercent);
@@ -83,8 +85,8 @@ function PromotionFormModal({
       setError('Mã khuyến mãi này đã tồn tại.');
       return;
     }
-    if (!Number.isFinite(discountPercent) || discountPercent < 1 || discountPercent > 100) {
-      setError('Mức giảm phải nằm trong khoảng từ 1% đến 100%.');
+    if (!Number.isFinite(discountPercent) || discountPercent <= 0 || discountPercent > 100) {
+      setError('Mức giảm phải nằm trong khoảng trên 0% đến 100%.');
       return;
     }
     if (!Number.isFinite(maxDiscount) || maxDiscount < 0) {
@@ -100,8 +102,12 @@ function PromotionFormModal({
       return;
     }
 
-    const saved = onSubmit({
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSubmit({
       ...initialValues,
+      usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
       code,
       discountPercent,
       maxDiscount,
@@ -109,9 +115,12 @@ function PromotionFormModal({
       endDate: form.endDate.trim(),
       status: form.status,
       note: form.note.trim(),
-    });
-    if (saved !== false) {
+      });
       onClose();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Không lưu được khuyến mãi. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -123,7 +132,7 @@ function PromotionFormModal({
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (!saving && event.target === event.currentTarget) onClose();
       }}
     >
       <section
@@ -142,7 +151,7 @@ function PromotionFormModal({
           <button
             type="button"
             aria-label="Đóng"
-            onClick={onClose}
+            disabled={saving} onClick={onClose}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#526575] hover:bg-[#F7FBFF]"
           >
             <FiX aria-hidden="true" className="h-6 w-6" />
@@ -159,6 +168,7 @@ function PromotionFormModal({
               <input
                 autoFocus
                 required
+                minLength={3} maxLength={30}
                 name="code"
                 value={form.code}
                 onChange={updateField}
@@ -174,9 +184,9 @@ function PromotionFormModal({
                   required
                   name="discountPercent"
                   type="number"
-                  min="1"
+                  min="0.01"
                   max="100"
-                  step="1"
+                  step="0.01"
                   value={form.discountPercent}
                   onChange={updateField}
                   placeholder="VD: 20"
@@ -191,7 +201,7 @@ function PromotionFormModal({
                     name="maxDiscount"
                     type="number"
                     min="0"
-                    step="1000"
+                    step="0.01"
                     value={form.maxDiscount}
                     onChange={updateField}
                     placeholder="500,000"
@@ -228,6 +238,11 @@ function PromotionFormModal({
               ))}
             </div>
 
+            <label className={labelClass}>
+              HẠN MỨC LƯỢT DÙNG
+              <input name="usageLimit" type="number" min="1" max="4294967295" step="1"
+                value={form.usageLimit} onChange={updateField} placeholder="Không giới hạn" className={inputClass} />
+            </label>
             <label className={labelClass}>
               TRẠNG THÁI
               <span className="flex h-10 items-center gap-2 rounded-lg border border-[#DCECF8] bg-white px-4 focus-within:border-[#0D8BEA]">
@@ -267,13 +282,13 @@ function PromotionFormModal({
           <footer className="sticky bottom-0 mt-6 flex shrink-0 justify-end gap-4 border-t border-[#DCECF8] bg-white pt-4">
             <button
               type="button"
-              onClick={onClose}
+              disabled={saving} onClick={onClose}
               className="flex h-10 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#DCECF8]"
             >
               Hủy bỏ
             </button>
             <button
-              type="submit"
+              type="submit" disabled={saving}
               className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
             >
               {mode === 'edit' ? (
