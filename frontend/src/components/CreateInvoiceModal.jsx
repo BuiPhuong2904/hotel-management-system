@@ -265,7 +265,11 @@ function CreateInvoiceDrawer({ paymentChoices, initialBookingId, onClose, onCrea
                       </div>
                     </>
                   ) : (
-                    <p>{bookingId ? 'Đang tính tiền...' : 'Chưa chọn phiếu thuê.'}</p>
+                    <p>
+                      {bookingId
+                        ? validationMessage || 'Đang tính tiền...'
+                        : 'Chưa chọn phiếu thuê.'}
+                    </p>
                   )}
                 </div>
               </div>

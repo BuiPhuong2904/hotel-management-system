@@ -314,7 +314,7 @@ const dayAfter = (dateStr) => {
   return next.toISOString().slice(0, 10);
 };
 
-// GET /api/v1/bookings?status=&q=&from=2026-11-23&to=2026-11-29 
+// GET /api/v1/bookings?status=&q=&from=2026-11-23&to=2026-11-29
 exports.listBookings = async (req, res) => {
   try {
     const { status, from, to } = req.query;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FiChevronLeft,
@@ -95,7 +95,7 @@ const apiError = (error) =>
 
 function SummaryCard({ card }) {
   return (
-    <article className="flex min-h-[136px] min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-[17px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+    <article className="flex min-h-34 min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
       <h2
         className="text-sm font-bold"
         style={{ color: card.color }}
@@ -161,13 +161,13 @@ function FilterGroup({ label, options, value, onChange, className = '' }) {
 function BookingPage() {
   const navigate = useNavigate();
   const [rooms, setRooms] = useState([]);
+  const [allBookings, setAllBookings] = useState([]);
   const [weekBookings, setWeekBookings] = useState([]);
   const [todayBookings, setTodayBookings] = useState([]);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
-  const toastTimer = useRef(null);
   const [floorFilter, setFloorFilter] = useState('Tất cả');
   const [typeFilter, setTypeFilter] = useState('Tất cả');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
@@ -180,12 +180,14 @@ function BookingPage() {
   const refresh = () => setReloadKey((key) => key + 1);
 
   const notify = (message, type = 'success') => {
-    window.clearTimeout(toastTimer.current);
     setToast({ message, type });
-    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
   };
 
-  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
 
   useEffect(() => {
@@ -194,16 +196,18 @@ function BookingPage() {
 
     (async () => {
       try {
-        const [roomsRes, weekRes, todayRes] = await Promise.all([
+        const [roomsRes, weekRes, todayRes, allBookingsRes] = await Promise.all([
           getRoomsAPI(),
           bookingService.getBookings({
             from: toDateInput(weekStart),
             to: toDateInput(addDays(weekStart, 6)),
           }),
           bookingService.getBookings({ from: today, to: today }),
+          bookingService.getBookings(),
         ]);
         if (cancelled) return;
         setRooms(roomsRes.data.map(mapRoom));
+        setAllBookings(allBookingsRes.data.map(mapBooking));
         setWeekBookings(weekRes.data.map(mapBooking));
         setTodayBookings(todayRes.data.map(mapBooking));
         setLoadError('');
@@ -494,7 +498,7 @@ function BookingPage() {
 
       <section
         aria-label="Bộ lọc và tìm kiếm đặt phòng"
-        className="grid min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-3 sm:p-[17px] xl:grid-cols-[minmax(0,1fr)_25rem] xl:items-center"
+        className="grid min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-3 sm:p-4.25 xl:grid-cols-[minmax(0,1fr)_25rem] xl:items-center"
       >
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] p-1">
@@ -576,7 +580,7 @@ function BookingPage() {
           </label>
 
           <div className="flex min-w-0 items-center gap-2 sm:ml-auto">
-            <div className="flex h-10 min-w-0 items-center rounded border border-[#DCECF8] bg-white p-[3px]">
+            <div className="flex h-10 min-w-0 items-center rounded border border-[#DCECF8] bg-white p-0.75">
               <button
                 type="button"
                 aria-label="Tuần trước"
@@ -619,7 +623,7 @@ function BookingPage() {
         className="min-w-0 overflow-hidden rounded-lg border border-[#DCECF8] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
       >
         <div className="overflow-x-auto">
-          <div className="min-w-[1132px]">
+          <div className="min-w-283">
             <div className="grid h-12 grid-cols-[18rem_repeat(7,minmax(0,1fr))] border-b border-[#DCECF8] bg-[#F8FAFC]">
               <div className="flex items-center justify-center border-r border-[#DCECF8] px-4 text-sm font-bold text-[#075A9C]">
                 PHÒNG
@@ -798,6 +802,7 @@ function BookingPage() {
           booking={bookingDialog.booking}
           room={bookingDialog.room}
           rooms={rooms}
+          bookings={allBookings}
           onClose={() => setBookingDialog(null)}
           onSave={handleSaveBooking}
         />
@@ -807,6 +812,7 @@ function BookingPage() {
           key={bookingDetail.booking.id}
           booking={bookingDetail.booking}
           room={bookingDetail.room}
+          rooms={rooms}
           onClose={() => setBookingDetail(null)}
           onEdit={(booking, selectedRoom) => {
             setBookingDetail(null);

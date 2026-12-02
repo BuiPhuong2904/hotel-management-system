@@ -68,6 +68,7 @@ function DetailRow({ label, value, valueClass = '' }) {
 function BookingDetailDrawer({
   booking,
   room,
+  rooms = [],
   onClose,
   onEdit,
   onPrimaryAction,
@@ -137,6 +138,12 @@ function BookingDetailDrawer({
     (sum, roomRow) => sum + Number(roomRow.guests || 0),
     0,
   ) || Number(booking.guests || 2);
+  const guestRoomRow = roomRows[guestModalIndex];
+  const guestRoomDetails = rooms.find(
+    (item) => String(item.id) === String(guestRoomRow?.roomId),
+  );
+  const canEditBooking =
+    booking.apiStatus === 'Pending' || booking.apiStatus === 'Confirmed';
 
   const openPrint = () => window.print();
   const confirmCancel = () => {
@@ -423,22 +430,26 @@ function BookingDetailDrawer({
                 {primaryAction}
               </button>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={
-                    statusKind === 'staying'
-                      ? () => onPrimaryAction?.(booking)
-                      : () => onEdit?.(booking, room)
-                  }
-                  className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#E8F5FF] px-2 text-sm font-bold text-[#0D8BEA] hover:bg-[#DCECF8]"
-                >
-                  {statusKind === 'staying' ? (
-                    <FiFileText aria-hidden="true" />
-                  ) : (
-                    <FiEdit2 aria-hidden="true" />
-                  )}
-                  {statusKind === 'staying' ? 'Lập hóa đơn (VAT)' : 'Chỉnh sửa đặt phòng'}
-                </button>
+                {(statusKind === 'staying' || canEditBooking) && (
+                  <button
+                    type="button"
+                    onClick={
+                      statusKind === 'staying'
+                        ? () => onPrimaryAction?.(booking)
+                        : () => onEdit?.(booking, room)
+                    }
+                    className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#E8F5FF] px-2 text-sm font-bold text-[#0D8BEA] hover:bg-[#DCECF8]"
+                  >
+                    {statusKind === 'staying' ? (
+                      <FiFileText aria-hidden="true" />
+                    ) : (
+                      <FiEdit2 aria-hidden="true" />
+                    )}
+                    {statusKind === 'staying'
+                      ? 'Lập hóa đơn (VAT)'
+                      : 'Chỉnh sửa đặt phòng'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={openPrint}
@@ -464,16 +475,6 @@ function BookingDetailDrawer({
                     : 'Hủy đặt phòng này'}
                 </button>
               )}
-              {statusKind === 'staying' && onEdit && (
-                <button
-                  type="button"
-                  onClick={() => onEdit(booking, room)}
-                  className="mt-2 flex w-full items-center justify-center gap-2 py-1 text-sm font-semibold text-[#0D8BEA] hover:underline"
-                >
-                  <FiEdit2 aria-hidden="true" />
-                  Chỉnh sửa đặt phòng
-                </button>
-              )}
             </>
           )}
         </footer>
@@ -482,7 +483,10 @@ function BookingDetailDrawer({
       {guestModalOpen && (
         <GuestListModal
           isOpen={guestModalOpen}
-          room={roomRows[guestModalIndex] || room}
+          room={{
+            ...(guestRoomRow || room),
+            maxGuests: guestRoomDetails?.maxGuests,
+          }}
           guests={roomGuests[guestModalIndex] || []}
           primaryGuest={primaryGuest}
           onClose={() => setGuestModalIndex(null)}
