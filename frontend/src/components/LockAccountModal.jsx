@@ -1,19 +1,19 @@
 import { useEffect } from 'react';
 
-function LockAccountModal({ customer, onClose, onConfirm }) {
+function LockAccountModal({ customer, busy = false, onClose, onConfirm }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [busy, onClose]);
 
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
       <section
@@ -27,24 +27,26 @@ function LockAccountModal({ customer, onClose, onConfirm }) {
             Khóa tài khoản?
           </h2>
           <p className="text-sm leading-5 text-[#526575]">
-            Khách hàng <strong className="font-bold">{customer.name}</strong> sẽ không
-            thể tự đặt phòng online được nữa.
+            Khách hàng <strong className="font-bold">{customer.name}</strong> sẽ bị
+            đăng xuất và không thể đăng nhập, tự đặt phòng online được nữa.
           </p>
         </div>
         <footer className="flex items-center justify-end gap-4">
           <button
             type="button"
             onClick={onClose}
-            className="h-[39px] rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF]"
+            disabled={busy}
+            className="h-[39px] rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF] disabled:opacity-60"
           >
             Hủy bỏ
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="h-[39px] rounded-lg bg-[#D9534F] px-4 text-sm font-bold text-white hover:opacity-90"
+            disabled={busy}
+            className="h-[39px] rounded-lg bg-[#D9534F] px-4 text-sm font-bold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
           >
-            Khóa
+            {busy ? 'Đang khóa...' : 'Khóa'}
           </button>
         </footer>
       </section>

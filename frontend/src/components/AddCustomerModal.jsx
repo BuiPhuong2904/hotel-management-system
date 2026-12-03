@@ -12,6 +12,7 @@ const initialForm = {
 
 function AddCustomerModal({ onClose, onCreate }) {
   const [form, setForm] = useState(initialForm);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -25,17 +26,24 @@ function AddCustomerModal({ onClose, onCreate }) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
-  const handleSubmit = (event) => {
+  // Trang cha gọi API; lỗi thì modal vẫn mở để sửa lại
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    onCreate({
-      ...form,
-      name: form.name.trim(),
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      identification: form.identification.trim(),
-      address: form.address.trim(),
-      note: form.note.trim(),
-    });
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onCreate({
+        ...form,
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        identification: form.identification.trim(),
+        address: form.address.trim(),
+        note: form.note.trim(),
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputClass =
@@ -146,7 +154,8 @@ function AddCustomerModal({ onClose, onCreate }) {
               <FiInfo aria-hidden="true" className="h-5 w-5 shrink-0" />
               <p>
                 Hệ thống sẽ tự động tạo tài khoản (Username là Số điện thoại) và gửi
-                mật khẩu ngẫu nhiên qua SMS/Email cho khách hàng.
+                mật khẩu ngẫu nhiên qua Email cho khách hàng. Nếu khách không có Email,
+                mật khẩu tạm sẽ hiển thị để lễ tân bàn giao trực tiếp.
               </p>
             </div>
           </div>
@@ -163,10 +172,11 @@ function AddCustomerModal({ onClose, onCreate }) {
           <button
             type="submit"
             form="add-customer-form"
-            className="flex h-10 items-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C]"
+            disabled={submitting}
+            className="flex h-10 items-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C] disabled:cursor-wait disabled:opacity-70"
           >
             <FiPlus aria-hidden="true" className="h-4 w-4" />
-            Tạo hồ sơ
+            {submitting ? 'Đang tạo...' : 'Tạo hồ sơ'}
           </button>
         </footer>
       </section>

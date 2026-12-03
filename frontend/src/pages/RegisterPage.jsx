@@ -17,6 +17,14 @@ import {
 } from 'react-icons/fi';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import { getErrorMessage } from '../services/apiClient';
+import { register } from '../services/authService';
+import { resolvePostLoginPath } from '../utils/auth';
+
+const USERNAME_PATTERN = /^[A-Za-z0-9_.]{3,50}$/;
+const PHONE_PATTERN = /^\+?\d{9,15}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 8;
 
 const hotelBenefits = [
   {
@@ -80,6 +88,7 @@ function RegisterPage() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
   const timeoutRef = useRef(null);
   const navigate = useNavigate();
@@ -87,13 +96,6 @@ function RegisterPage() {
   const loginLink = searchParams.has('redirect')
     ? `/login?${new URLSearchParams({ redirect: searchParams.get('redirect') }).toString()}`
     : '/login';
-
-  const getCustomerDestination = () => {
-    const redirect = searchParams.get('redirect');
-    return redirect?.startsWith('/') && !redirect.startsWith('//')
-      ? redirect
-      : '/customer';
-  };
 
   useEffect(
     () => () => {
@@ -114,8 +116,9 @@ function RegisterPage() {
     }, destination ? 1000 : 3000);
   };
 
-  const handleRegister = (event) => {
+  const handleRegister = async (event) => {
     event.preventDefault();
+    if (submitting) return;
 
     if (
       !fullName.trim() ||
@@ -128,8 +131,23 @@ function RegisterPage() {
       return;
     }
 
-    if (password.length < 6) {
-      notify('Mật khẩu phải có tối thiểu 6 ký tự!', 'error');
+    if (!PHONE_PATTERN.test(phone.replace(/[\s.\-()]/g, ''))) {
+      notify('Số điện thoại không hợp lệ!', 'error');
+      return;
+    }
+
+    if (email.trim() && !EMAIL_PATTERN.test(email.trim())) {
+      notify('Email không hợp lệ!', 'error');
+      return;
+    }
+
+    if (!USERNAME_PATTERN.test(username.trim())) {
+      notify('Tên đăng nhập gồm 3-50 ký tự: chữ, số, dấu chấm hoặc gạch dưới!', 'error');
+      return;
+    }
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      notify(`Mật khẩu phải có tối thiểu ${MIN_PASSWORD_LENGTH} ký tự!`, 'error');
       return;
     }
 
@@ -146,49 +164,24 @@ function RegisterPage() {
       return;
     }
 
-    let registeredUsers;
+    setSubmitting(true);
     try {
-      const savedUsers = localStorage.getItem('registeredUsers');
-      registeredUsers = savedUsers ? JSON.parse(savedUsers) : [];
-    } catch {
-      notify('Không thể đọc danh sách tài khoản đã đăng ký.', 'error');
-      return;
-    }
-
-    if (!Array.isArray(registeredUsers)) {
-      notify('Không thể đọc danh sách tài khoản đã đăng ký.', 'error');
-      return;
-    }
-
-    const customer = {
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      username: username.trim(),
-      role: 'customer',
-      name: fullName.trim(),
-    };
-
-    try {
-      localStorage.setItem(
-        'registeredUsers',
-        JSON.stringify([...registeredUsers, customer]),
+      const user = await register({
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        username: username.trim(),
+        password,
+      });
+      notify(
+        'Đăng ký tài khoản thành công! Đang chuyển hướng...',
+        'success',
+        resolvePostLoginPath(user.Role, searchParams.get('redirect')),
       );
-      localStorage.setItem('customerUser', JSON.stringify(customer));
-      localStorage.setItem(
-        'user',
-        JSON.stringify(customer),
-      );
-    } catch {
-      notify('Không thể lưu tài khoản vào trình duyệt này.', 'error');
-      return;
+    } catch (error) {
+      notify(getErrorMessage(error, 'Đăng ký thất bại, vui lòng thử lại.'), 'error');
+      setSubmitting(false);
     }
-
-    notify(
-      'Đăng ký tài khoản thành công! Đang chuyển hướng...',
-      'success',
-      getCustomerDestination(),
-    );
   };
 
   return (
@@ -314,7 +307,7 @@ function RegisterPage() {
                   label="MẬT KHẨU"
                   icon={FiLock}
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Tối thiểu 6 ký tự"
+                  placeholder={`Tối thiểu ${MIN_PASSWORD_LENGTH} ký tự`}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   autoComplete="new-password"
@@ -387,10 +380,11 @@ function RegisterPage() {
 
               <button
                 type="submit"
-                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C]"
+                disabled={submitting}
+                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C] disabled:cursor-wait disabled:opacity-70"
               >
                 <FiUser aria-hidden="true" className="h-4 w-4" />
-                Hoàn tất đăng ký
+                {submitting ? 'Đang tạo tài khoản...' : 'Hoàn tất đăng ký'}
               </button>
             </form>
 

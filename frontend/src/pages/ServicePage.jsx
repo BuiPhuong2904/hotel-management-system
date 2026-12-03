@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiChevronLeft,
   FiChevronRight,
@@ -8,49 +8,12 @@ import {
   FiSearch,
   FiTrash2,
 } from 'react-icons/fi';
-
-const initialServices = [
-  {
-    id: 1,
-    name: 'Giặt ủi áo sơ mi',
-    unit: 'Món',
-    price: 35000,
-    status: 'Đang kinh doanh',
-    note: 'Giặt ướt, sấy hơi nước chuyên dụng và ủi phẳng',
-  },
-  {
-    id: 2,
-    name: 'Nước suối',
-    unit: 'Chai',
-    price: 30000,
-    status: 'Đang kinh doanh',
-    note: 'Không có',
-  },
-  {
-    id: 3,
-    name: 'Buffet sáng',
-    unit: 'Suất',
-    price: 250000,
-    status: 'Đang kinh doanh',
-    note: 'Phục vụ từ 06:00 - 10:00 tại Nhà hàng',
-  },
-  {
-    id: 4,
-    name: 'Gói Minibar Đặc biệt',
-    unit: 'Gói/Set',
-    price: 480000,
-    status: 'Tạm ngừng',
-    note: 'Gồm: Rượu vang & Snack',
-  },
-  {
-    id: 5,
-    name: 'Check-in sớm/Check-out muộn (Gói 2 giờ)',
-    unit: 'Gói 2 giờ',
-    price: 150000,
-    status: 'Đang kinh doanh',
-    note: 'Gia hạn thời gian sử dụng phòng trước 14:00…',
-  },
-];
+import {
+  createServiceAPI,
+  deleteServiceAPI,
+  getServicesAPI,
+  updateServiceAPI,
+} from '../services/serviceService';
 
 const statuses = ['Đang kinh doanh', 'Tạm ngừng'];
 const statusColors = {
@@ -80,7 +43,26 @@ const modalAssets = {
 };
 
 const formatPrice = (price) =>
-  new Intl.NumberFormat('vi-VN').format(price);
+  new Intl.NumberFormat('vi-VN').format(Number(price) || 0);
+
+const getApiErrorMessage = (error) =>
+  error?.response?.data?.message ||
+  error?.message ||
+  'Đã xảy ra lỗi. Vui lòng thử lại.';
+
+const mapServiceFromAPI = (service) => ({
+  id: service.ServiceID,
+  name: service.ServiceName || '',
+  unit: service.Unit || '',
+  price: Number(service.Price) || 0,
+  status: statuses.includes(service.Status)
+    ? service.Status
+    : 'Đang kinh doanh',
+  note: service.Note || 'Không có',
+});
+
+const unwrapServiceResponse = (response) =>
+  response?.data?.data || response?.data || response;
 
 function ServiceDialog({ service, onClose, onSave }) {
   const isEditing = Boolean(service);
@@ -96,28 +78,39 @@ function ServiceDialog({ service, onClose, onSave }) {
         }
       : { ...emptyService },
   );
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const updateField = (event) => {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    onSave({
-      ...form,
-      name: form.name.trim(),
-      unit: form.unit.trim(),
-      note: form.note.trim() || 'Không có',
-      price: Number(form.price),
-    });
+    setSubmitting(true);
+    setSubmitError('');
+
+    try {
+      await onSave({
+        ...form,
+        name: form.name.trim(),
+        unit: form.unit.trim(),
+        note: form.note.trim() || 'Không có',
+        price: Number(form.price),
+      });
+    } catch (error) {
+      setSubmitError(getApiErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.2)] p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !submitting) {
           onClose();
         }
       }}
@@ -127,9 +120,9 @@ function ServiceDialog({ service, onClose, onSave }) {
         aria-modal="true"
         aria-labelledby="service-dialog-title"
         onSubmit={handleSubmit}
-        className="flex max-h-[calc(100vh-2rem)] w-full max-w-[600px] min-h-[537px] flex-col gap-6 overflow-y-auto rounded-xl bg-white px-6 py-5 shadow-[0_8px_12px_rgba(0,0,0,0.1)]"
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-150 min-h-134.25 flex-col gap-6 overflow-y-auto rounded-xl bg-white px-6 py-5 shadow-[0_8px_12px_rgba(0,0,0,0.1)]"
       >
-        <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-[#DCECF8]">
+        <div className="flex h-8.5 shrink-0 items-center justify-between border-b border-[#DCECF8]">
           <h2
             id="service-dialog-title"
             className="text-2xl font-bold leading-[normal] text-[#075A9C]"
@@ -140,6 +133,7 @@ function ServiceDialog({ service, onClose, onSave }) {
             type="button"
             aria-label="Đóng"
             onClick={onClose}
+            disabled={submitting}
             className="flex h-6 w-6 shrink-0 items-center justify-center"
           >
             <img src={assets.close} alt="" />
@@ -147,7 +141,7 @@ function ServiceDialog({ service, onClose, onSave }) {
         </div>
 
         <div className="flex w-full flex-col gap-4">
-          <label className="flex w-full flex-col gap-2 text-sm font-bold leading-[19px] text-[#075A9C]">
+          <label className="flex w-full flex-col gap-2 text-sm font-bold leading-4.75 text-[#075A9C]">
             TÊN DỊCH VỤ *
             <input
               autoFocus
@@ -161,7 +155,7 @@ function ServiceDialog({ service, onClose, onSave }) {
           </label>
 
           <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
-            <label className="flex min-w-0 flex-col gap-2 text-sm font-bold leading-[19px] text-[#075A9C]">
+            <label className="flex min-w-0 flex-col gap-2 text-sm font-bold leading-4.75 text-[#075A9C]">
               ĐƠN VỊ TÍNH *
               <input
                 required
@@ -172,7 +166,7 @@ function ServiceDialog({ service, onClose, onSave }) {
                 className="h-10 w-full rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-normal leading-[normal] text-[#526575] outline-none placeholder:text-[rgba(82,101,117,0.8)] focus:border-[#0D8BEA]"
               />
             </label>
-            <label className="flex min-w-0 flex-col gap-2 text-sm font-bold leading-[19px] text-[#075A9C]">
+            <label className="flex min-w-0 flex-col gap-2 text-sm font-bold leading-4.75 text-[#075A9C]">
               ĐƠN GIÁ
               <span className="flex h-10 w-full items-center justify-between rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-normal leading-[normal] text-[#526575]">
                 <input
@@ -197,7 +191,7 @@ function ServiceDialog({ service, onClose, onSave }) {
             </label>
           </div>
 
-          <label className="flex min-h-[69px] w-full flex-col gap-2 text-sm font-bold leading-[19px] text-[#075A9C]">
+          <label className="flex min-h-17.25 w-full flex-col gap-2 text-sm font-bold leading-4.75 text-[#075A9C]">
             TRẠNG THÁI KHỞI TẠO
             <span className="relative flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white">
               <select
@@ -220,7 +214,7 @@ function ServiceDialog({ service, onClose, onSave }) {
             </span>
           </label>
 
-          <label className="flex w-full flex-col gap-2 text-sm font-bold leading-[19px] text-[#075A9C]">
+          <label className="flex w-full flex-col gap-2 text-sm font-bold leading-4.75 text-[#075A9C]">
             GHI CHÚ
             <textarea
               name="note"
@@ -233,20 +227,32 @@ function ServiceDialog({ service, onClose, onSave }) {
           </label>
         </div>
 
+        {submitError && (
+          <p role="alert" className="text-sm text-[#D9534F]">
+            {submitError}
+          </p>
+        )}
+
         <div className="flex w-full shrink-0 items-center justify-end gap-4 border-t border-[#DCECF8] pt-4">
           <button
             type="button"
             onClick={onClose}
+            disabled={submitting}
             className="flex h-10 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold leading-[normal] text-[#526575]"
           >
             Hủy bỏ
           </button>
           <button
             type="submit"
+            disabled={submitting}
             className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 py-2.5 text-sm font-bold leading-[normal] text-white"
           >
             <img src={assets.submit} alt="" />
-            {isEditing ? 'Lưu dịch vụ' : 'Thêm dịch vụ'}
+            {submitting
+              ? 'Đang lưu...'
+              : isEditing
+                ? 'Lưu dịch vụ'
+                : 'Thêm dịch vụ'}
           </button>
         </div>
       </form>
@@ -255,14 +261,58 @@ function ServiceDialog({ service, onClose, onSave }) {
 }
 
 function ServicePage() {
-  const [services, setServices] = useState(initialServices);
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
   const [page, setPage] = useState(1);
   const [editingService, setEditingService] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deletingService, setDeletingService] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const pageSize = 10;
+
+  const loadServices = useCallback(async () => {
+    try {
+      const response = await getServicesAPI();
+      const items = response?.data?.data || response?.data || [];
+      setServices(Array.isArray(items) ? items.map(mapServiceFromAPI) : []);
+      setLoadError('');
+    } catch (error) {
+      setLoadError(getApiErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const reloadServices = () => {
+    setLoading(true);
+    setLoadError('');
+    void loadServices();
+  };
+
+  useEffect(() => {
+    let active = true;
+    getServicesAPI()
+      .then((response) => {
+        if (!active) return;
+        const items = response?.data?.data || response?.data || [];
+        setServices(Array.isArray(items) ? items.map(mapServiceFromAPI) : []);
+        setLoadError('');
+      })
+      .catch((error) => {
+        if (active) setLoadError(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredServices = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
@@ -308,35 +358,49 @@ function ServicePage() {
     setDialogOpen(true);
   };
 
-  const saveService = (serviceData) => {
-    if (editingService) {
-      setServices((currentServices) =>
-        currentServices.map((service) =>
-          service.id === editingService.id
-            ? { ...service, ...serviceData }
-            : service,
-        ),
-      );
-    } else {
-      setServices((currentServices) => [
-        ...currentServices,
-        { id: Date.now(), ...serviceData },
-      ]);
-    }
+  const saveService = async (serviceData) => {
+    const payload = {
+      ServiceName: serviceData.name,
+      Unit: serviceData.unit,
+      Price: serviceData.price,
+      Note: serviceData.note,
+    };
+    const response = editingService
+      ? await updateServiceAPI(editingService.id, payload)
+      : await createServiceAPI(payload);
+    const savedService = mapServiceFromAPI(unwrapServiceResponse(response));
 
+    setServices((currentServices) => {
+      if (!editingService) return [...currentServices, savedService];
+      return currentServices.map((item) =>
+        item.id === editingService.id ? savedService : item,
+      );
+    });
+    if (!editingService) {
+      setPage(Math.ceil((services.length + 1) / pageSize));
+    }
     setDialogOpen(false);
     setEditingService(null);
   };
 
-  const deleteService = () => {
+  const deleteService = async () => {
     if (!deletingService) {
       return;
     }
 
-    setServices((currentServices) =>
-      currentServices.filter((service) => service.id !== deletingService.id),
-    );
-    setDeletingService(null);
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteServiceAPI(deletingService.id);
+      setServices((currentServices) =>
+        currentServices.filter((service) => service.id !== deletingService.id),
+      );
+      setDeletingService(null);
+    } catch (error) {
+      setDeleteError(getApiErrorMessage(error));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const exportServices = () => {
@@ -371,10 +435,10 @@ function ServicePage() {
     <section className="flex w-full min-w-0 flex-col gap-6">
       <section
         aria-label="Tìm kiếm và lọc dịch vụ"
-        className="grid min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-[17px] xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
+        className="grid min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-4.25 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
       >
         <div className="flex min-w-0 flex-col gap-3">
-          <label className="relative block w-full max-w-[437px]">
+          <label className="relative block w-full max-w-109.25">
             <FiSearch
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#526575]"
@@ -480,7 +544,7 @@ function ServicePage() {
         </div>
 
         <div className="overflow-x-auto">
-          <div className="min-w-[1084px]">
+          <div className="min-w-271">
             <div
               role="row"
               className="grid grid-cols-[48px_minmax(300px,320px)_125px_120px_160px_minmax(220px,1fr)_120px] bg-[#F8FAFC]"
@@ -497,7 +561,7 @@ function ServicePage() {
                 <div
                   key={heading}
                   role="columnheader"
-                  className="flex h-12 items-center border-b-2 border-[#DCECF8] px-2 text-sm font-bold text-[#526575] first:justify-center first:px-1 [&:nth-child(4)]:justify-end [&:nth-child(5)]:justify-center [&:nth-child(7)]:justify-center"
+                  className="flex h-12 items-center border-b-2 border-[#DCECF8] px-2 text-sm font-bold text-[#526575] first:justify-center first:px-1 nth-4:justify-end nth-5:justify-center nth-7:justify-center"
                 >
                   {heading}
                 </div>
@@ -571,7 +635,10 @@ function ServicePage() {
                     <button
                       type="button"
                       aria-label={`Xóa ${service.name}`}
-                      onClick={() => setDeletingService(service)}
+                      onClick={() => {
+                        setDeleteError('');
+                        setDeletingService(service);
+                      }}
                       className="flex h-8 w-8 items-center justify-center rounded text-[#D9534F] hover:bg-[#E8F5FF]"
                     >
                       <FiTrash2 aria-hidden="true" className="h-4 w-4" />
@@ -579,6 +646,21 @@ function ServicePage() {
                   </div>
                 </div>
               ))
+            ) : loading ? (
+              <p className="px-4 py-10 text-center text-sm text-[#526575]">
+                Đang tải danh sách dịch vụ...
+              </p>
+            ) : loadError ? (
+              <div className="px-4 py-8 text-center text-sm text-[#D9534F]">
+                <p role="alert">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={reloadServices}
+                  className="mt-3 font-semibold text-[#0D8BEA] hover:underline"
+                >
+                  Thử tải lại
+                </button>
+              </div>
             ) : (
               <p className="px-4 py-10 text-center text-sm text-[#526575]">
                 Không tìm thấy dịch vụ phù hợp.
@@ -678,7 +760,7 @@ function ServicePage() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="delete-service-title"
-            className="flex w-full max-w-[400px] min-h-[190px] flex-col gap-6 rounded-xl bg-white p-6 shadow-[0_12px_16px_rgba(0,0,0,0.2)]"
+            className="flex w-full max-w-100 min-h-47.5 flex-col gap-6 rounded-xl bg-white p-6 shadow-[0_12px_16px_rgba(0,0,0,0.2)]"
           >
             <div className="flex w-full flex-col gap-2">
               <h2
@@ -695,17 +777,27 @@ function ServicePage() {
             <div className="flex w-full items-center justify-end gap-4">
               <button
                 type="button"
-                onClick={() => setDeletingService(null)}
-                className="flex h-[39px] w-[84px] items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2 text-sm font-bold leading-[normal] text-[#526575]"
+                disabled={deleting}
+                onClick={() => {
+                  setDeletingService(null);
+                  setDeleteError('');
+                }}
+                className="flex h-9.75 w-21 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2 text-sm font-bold leading-[normal] text-[#526575]"
               >
                 Hủy bỏ
               </button>
+              {deleteError && (
+                <p role="alert" className="text-sm text-[#D9534F]">
+                  {deleteError}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={deleteService}
-                className="flex h-[35px] w-[113px] items-center justify-center rounded-lg bg-[#D9534F] px-4 py-2 text-sm font-bold leading-[normal] text-white"
+                disabled={deleting}
+                className="flex h-8.75 w-28.25 items-center justify-center rounded-lg bg-[#D9534F] px-4 py-2 text-sm font-bold leading-[normal] text-white"
               >
-                Xóa dịch vụ
+                {deleting ? 'Đang xóa...' : 'Xóa dịch vụ'}
               </button>
             </div>
           </div>

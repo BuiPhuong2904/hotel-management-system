@@ -1,21 +1,21 @@
 import { useEffect } from 'react';
 
-function LockStaffModal({ staff, onClose, onConfirm }) {
+function LockStaffModal({ staff, busy = false, onClose, onConfirm }) {
   const isActive = staff.status === 'Đang hoạt động';
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [busy, onClose]);
 
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
       <section
@@ -47,18 +47,20 @@ function LockStaffModal({ staff, onClose, onConfirm }) {
           <button
             type="button"
             onClick={onClose}
-            className="h-[39px] rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF]"
+            disabled={busy}
+            className="h-[39px] rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF] disabled:opacity-60"
           >
             Hủy bỏ
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`h-[39px] rounded-lg px-4 text-sm font-bold text-white hover:opacity-90 ${
+            disabled={busy}
+            className={`h-[39px] rounded-lg px-4 text-sm font-bold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-60 ${
               isActive ? 'bg-[#D9534F]' : 'bg-[#2E8B57]'
             }`}
           >
-            {isActive ? 'Khóa' : 'Mở khóa'}
+            {busy ? 'Đang xử lý...' : isActive ? 'Khóa' : 'Mở khóa'}
           </button>
         </footer>
       </section>

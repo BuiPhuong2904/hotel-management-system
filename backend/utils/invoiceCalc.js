@@ -54,12 +54,18 @@ const calcInvoice = ({ booking, roomInfos, settings, now, serviceTotal, promotio
   const timeSurchargeTotal = pricing.round2(rooms.reduce((s, r) => s + r.TimeSurcharge, 0));
   // Khuyến mãi chỉ giảm trên TIỀN PHÒNG
   const discountAmount = pricing.calcDiscount(promotion, roomTotal);
-  const totalAmount = pricing.round2(roomTotal + timeSurchargeTotal + serviceTotal - discountAmount);
+  const subtotalBeforeVat = Math.max(
+    0,
+    pricing.round2(roomTotal + timeSurchargeTotal + serviceTotal - discountAmount)
+  );
+  const vatRate = Number(settings.vatRate);
+  const vatAmount = Math.round(subtotalBeforeVat * vatRate);
+  const totalAmount = pricing.round2(subtotalBeforeVat + vatAmount);
 
   // Trừ tiền cọc, nhưng không vượt quá tổng tiền
   const deposit = Number(booking.Deposit);
-  const depositDeducted = Math.min(deposit, totalAmount);
-  const amountDue = pricing.round2(totalAmount - depositDeducted);
+  const depositDeducted = Math.min(Math.max(0, deposit), totalAmount);
+  const amountDue = Math.max(0, pricing.round2(totalAmount - depositDeducted));
   const refundDue = pricing.round2(deposit - depositDeducted);
 
   return {
@@ -68,6 +74,9 @@ const calcInvoice = ({ booking, roomInfos, settings, now, serviceTotal, promotio
     timeSurchargeTotal,
     serviceTotal,
     discountAmount,
+    subtotalBeforeVat,
+    vatRate: settings.vatRate,
+    vatAmount,
     totalAmount,
     depositDeducted,
     amountDue,

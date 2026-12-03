@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FiKey, FiPlus, FiUnlock, FiX } from 'react-icons/fi';
+import { FiKey, FiPlus, FiTrash2, FiUnlock, FiX } from 'react-icons/fi';
 import CustomerStatusBadge from './CustomerStatusBadge';
 import {
   formatCustomerCurrency,
@@ -9,18 +9,25 @@ import {
 
 function CustomerDetailDrawer({
   customer,
+  loadingHistory = false,
+  canDelete = false,
+  busy = false,
+  nestedModalOpen = false,
   onClose,
   onLock,
   onUnlock,
-  onToast,
+  onResetPassword,
+  onDelete,
 }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !nestedModalOpen) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [nestedModalOpen, onClose]);
+
+  const bookingHistory = customer.bookingHistory || [];
 
   return (
     <div
@@ -33,10 +40,10 @@ function CustomerDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-detail-title"
-        className="flex h-full w-full max-w-[600px] flex-col border-l border-[#DCECF8] bg-white px-6 shadow-[-12px_0_24px_rgba(0,0,0,0.12)] motion-safe:animate-[service-usage-drawer-in_220ms_ease-out]"
+        className="flex h-full w-full max-w-150 flex-col border-l border-[#DCECF8] bg-white px-6 shadow-[-12px_0_24px_rgba(0,0,0,0.12)] motion-safe:animate-[service-usage-drawer-in_220ms_ease-out]"
       >
         <header className="flex shrink-0 items-center gap-4 border-b border-[#DCECF8] py-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-2xl font-bold text-[#075A9C]">
+          <div           className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-2xl font-bold text-[#075A9C]">
             {getCustomerInitials(customer.name)}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -64,7 +71,7 @@ function CustomerDetailDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto py-4">
           <div className="flex flex-col gap-4">
             <section className="overflow-hidden rounded-xl border border-[#DCECF8]">
-              <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-[10px] text-sm font-bold text-[#075A9C]">
+              <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold text-[#075A9C]">
                 THÔNG TIN CÁ NHÂN
               </h3>
               <dl className="px-4 py-1 text-sm">
@@ -112,23 +119,25 @@ function CustomerDetailDrawer({
             </section>
 
             <section className="overflow-hidden rounded-xl border border-[#DCECF8]">
-              <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-[10px] text-sm font-bold text-[#075A9C]">
+              <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold text-[#075A9C]">
                 LỊCH SỬ ĐẶT PHÒNG
               </h3>
-              {customer.bookingHistory.length ? (
+              {loadingHistory && !customer.bookingHistory ? (
+                <p className="px-4 py-3 text-sm text-[#526575]">Đang tải lịch sử đặt phòng...</p>
+              ) : bookingHistory.length ? (
                 <ul className="divide-y divide-[#DCECF8]">
-                  {customer.bookingHistory.map((booking) => (
+                  {bookingHistory.map((booking) => (
                     <li
                       key={booking.code}
                       className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-sm"
                     >
                       <span className="font-semibold text-[#526575]">{booking.code}</span>
                       <span className="text-[#526575]">{booking.date}</span>
-                      <span className="min-w-[90px] flex-1 text-right font-bold text-[#075A9C]">
+                      <span className="min-w-22.5 flex-1 text-right font-bold text-[#075A9C]">
                         {formatCustomerCurrency(booking.total)}
                       </span>
                       <span
-                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-[10px] py-[2px] text-sm text-white ${
+                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm text-white ${
                           booking.status === 'Đang lưu trú'
                             ? 'bg-[#0D8BEA]'
                             : 'bg-[#526575]'
@@ -159,13 +168,9 @@ function CustomerDetailDrawer({
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() =>
-                onToast(
-                  `Đã gửi mật khẩu mới cho ${customer.name} qua SMS/Email thành công.`,
-                  'success',
-                )
-              }
-              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF]"
+              onClick={() => onResetPassword(customer)}
+              disabled={busy}
+              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF] disabled:opacity-60"
             >
               <FiKey aria-hidden="true" className="h-4 w-4" />
               Cấp lại mật khẩu
@@ -174,7 +179,8 @@ function CustomerDetailDrawer({
               <button
                 type="button"
                 onClick={() => onUnlock(customer)}
-                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#2E8B57] bg-white px-3 text-sm font-bold text-[#2E8B57] hover:bg-[#F7FBFF]"
+                disabled={busy}
+                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#2E8B57] bg-white px-3 text-sm font-bold text-[#2E8B57] hover:bg-[#F7FBFF] disabled:opacity-60"
               >
                 <FiUnlock aria-hidden="true" className="h-4 w-4" />
                 Mở khóa tài khoản
@@ -183,12 +189,24 @@ function CustomerDetailDrawer({
               <button
                 type="button"
                 onClick={() => onLock(customer)}
-                className="h-10 rounded-lg border border-[#D9534F] bg-white px-3 text-sm font-bold text-[#D9534F] hover:bg-[#F7FBFF]"
+                disabled={busy}
+                className="h-10 rounded-lg border border-[#D9534F] bg-white px-3 text-sm font-bold text-[#D9534F] hover:bg-[#F7FBFF] disabled:opacity-60"
               >
                 Khóa tài khoản
               </button>
             )}
           </div>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(customer)}
+              disabled={busy}
+              className="flex items-center justify-center gap-2 self-center text-sm font-semibold text-[#D9534F] hover:underline disabled:opacity-60"
+            >
+              <FiTrash2 aria-hidden="true" className="h-4 w-4" />
+              Xóa tài khoản
+            </button>
+          )}
         </footer>
       </aside>
     </div>

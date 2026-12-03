@@ -11,12 +11,13 @@ import {
   FiLogIn,
   FiLock,
   FiPhone,
-  FiShield,
   FiSmartphone,
-  FiUser,
 } from 'react-icons/fi';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import { getErrorMessage } from '../services/apiClient';
+import { login } from '../services/authService';
+import { resolvePostLoginPath } from '../utils/auth';
 
 const hotelBenefits = [
   {
@@ -41,25 +42,26 @@ function LoginPage() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
   const timeoutRef = useRef(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
-    if (!searchParams.get('redirect')?.startsWith('/booking')) return undefined;
+    const message =
+      searchParams.get('reason') === 'expired'
+        ? 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại'
+        : searchParams.get('redirect')?.startsWith('/booking')
+          ? 'Vui lòng đăng nhập để tiếp tục hoàn tất đặt phòng'
+          : null;
+    if (!message) return undefined;
     const timer = window.setTimeout(() => {
-      setToast({ message: 'Vui lòng đăng nhập để tiếp tục hoàn tất đặt phòng', type: 'error' });
+      setToast({ message, type: 'error' });
     }, 0);
     return () => window.clearTimeout(timer);
   }, [searchParams]);
 
-  const getCustomerDestination = () => {
-    const redirect = searchParams.get('redirect');
-    return redirect?.startsWith('/') && !redirect.startsWith('//')
-      ? redirect
-      : '/customer';
-  };
   const registerLink = searchParams.has('redirect')
     ? `/register?${new URLSearchParams({ redirect: searchParams.get('redirect') }).toString()}`
     : '/register';
@@ -83,56 +85,33 @@ function LoginPage() {
     }, destination ? 800 : 3000);
   };
 
+  const submitLogin = async (identifier, secret) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const user = await login({ username: identifier, password: secret, rememberMe });
+      notify(
+        `Đăng nhập thành công! Xin chào ${user.FullName}.`,
+        'success',
+        resolvePostLoginPath(user.Role, searchParams.get('redirect')),
+      );
+    } catch (error) {
+      setPassword('');
+      notify(getErrorMessage(error, 'Đăng nhập thất bại, vui lòng thử lại.'), 'error');
+      setSubmitting(false);
+    }
+  };
+
   const handleLogin = (event) => {
     event.preventDefault();
-
-    if (!username.trim() || !password.trim()) {
+    if (!username.trim() || !password) {
       notify(
         'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!',
         'error',
       );
       return;
     }
-
-    const isStaff = /admin|staff/i.test(username);
-    const role = isStaff ? 'staff' : 'customer';
-    let customer = { role, name: username.trim(), fullName: username.trim() };
-    if (role === 'customer') {
-      try {
-        const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-        const registered = Array.isArray(registeredUsers)
-          ? registeredUsers.find((item) => item.username === username.trim())
-          : null;
-        if (registered) customer = registered;
-      } catch (error) {
-        console.error('Không thể đọc tài khoản khách hàng đã đăng ký.', error);
-      }
-      localStorage.setItem('customerUser', JSON.stringify(customer));
-    }
-    localStorage.setItem('user', JSON.stringify(customer));
-    notify(
-      'Đăng nhập thành công!',
-      'success',
-      isStaff ? '/dashboard' : getCustomerDestination(),
-    );
-  };
-
-  const enterDemo = (role) => {
-    const isStaff = role === 'staff';
-    const name = isStaff ? 'Quản trị viên' : 'Nguyễn Minh Anh';
-    const customer = isStaff
-      ? { role, name }
-      : { role: 'customer', name, fullName: name, phone: '0912399121', email: 'minhanh.nguyen@email.com' };
-
-    if (!isStaff) localStorage.setItem('customerUser', JSON.stringify(customer));
-    localStorage.setItem('user', JSON.stringify(customer));
-    notify(
-      isStaff
-        ? 'Đang truy cập giao diện Quản trị viên...'
-        : 'Đang truy cập giao diện Khách hàng...',
-      'success',
-      isStaff ? '/dashboard' : getCustomerDestination(),
-    );
+    submitLogin(username.trim(), password);
   };
 
   return (
@@ -294,9 +273,10 @@ function LoginPage() {
 
               <button
                 type="submit"
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C]"
+                disabled={submitting}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] text-sm font-bold text-white hover:bg-[#0D8BEA]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075A9C] disabled:cursor-wait disabled:opacity-70"
               >
-                Đăng nhập
+                {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
                 <FiLogIn aria-hidden="true" className="h-4 w-4" />
               </button>
             </form>
@@ -310,6 +290,7 @@ function LoginPage() {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                onClick={() => notify('Tính năng đang được phát triển.', 'error')}
                 className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
               >
                 <FcGoogle aria-hidden="true" className="h-4 w-4" />
@@ -317,6 +298,7 @@ function LoginPage() {
               </button>
               <button
                 type="button"
+                onClick={() => notify('Tính năng đang được phát triển.', 'error')}
                 className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-white text-sm font-semibold text-[#64748B] hover:bg-[#F8FAFC]"
               >
                 <FiPhone aria-hidden="true" className="h-4 w-4" />
@@ -333,30 +315,7 @@ function LoginPage() {
                 Đăng ký tài khoản
               </Link>
             </p>
-          </div>
 
-          <div className="mx-auto mt-4 w-full max-w-md rounded-xl border border-dashed border-[#0D8BEA]/50 bg-[#F0F7FF] p-3.5">
-            <h3 className="mb-2 text-center text-[11px] font-semibold text-[#075A9C]">
-              Chế độ Demo (Chưa kết nối CSDL):
-            </h3>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => enterDemo('customer')}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#0D8BEA] bg-white px-2 text-xs font-bold text-[#0D8BEA] hover:bg-[#EAF5FF]"
-              >
-                <FiUser aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Vào trang Khách hàng
-              </button>
-              <button
-                type="button"
-                onClick={() => enterDemo('staff')}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#075A9C] px-2 text-xs font-bold text-white hover:bg-[#075A9C]/90"
-              >
-                <FiShield aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Vào trang Nhân viên
-              </button>
-            </div>
           </div>
         </main>
 

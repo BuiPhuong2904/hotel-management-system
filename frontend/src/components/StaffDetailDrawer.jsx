@@ -1,20 +1,30 @@
 import { useEffect } from 'react';
-import { FiKey, FiX } from 'react-icons/fi';
+import { FiKey, FiTrash2, FiX } from 'react-icons/fi';
+import { getCustomerInitials } from '../utils/customerUtils';
 
-function StaffDetailDrawer({ staff, onClose, onToggleStatus, onToast, lockModalOpen }) {
+function StaffDetailDrawer({
+  staff,
+  loadingDetail = false,
+  isSelf = false,
+  canDelete = false,
+  busy = false,
+  nestedModalOpen = false,
+  onClose,
+  onToggleStatus,
+  onResetPassword,
+  onDelete,
+}) {
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !lockModalOpen) onClose();
+      if (event.key === 'Escape' && !nestedModalOpen) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lockModalOpen, onClose]);
+  }, [nestedModalOpen, onClose]);
 
-  const nameParts = staff.name.trim().split(/\s+/);
-  const initials = `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toLocaleUpperCase(
-    'vi',
-  );
+  const initials = getCustomerInitials(staff.name);
   const isActive = staff.status === 'Đang hoạt động';
+  const activityLogs = staff.activityLogs || [];
 
   return (
     <div
@@ -51,7 +61,10 @@ function StaffDetailDrawer({ staff, onClose, onToggleStatus, onToast, lockModalO
                 {staff.role}
               </span>
             </div>
-            <p className="truncate text-sm text-[#526575]">{staff.email}</p>
+            <p className="truncate text-sm text-[#526575]">
+              {staff.email}
+              {staff.username ? ` · @${staff.username}` : ''}
+            </p>
           </div>
           <button
             type="button"
@@ -72,11 +85,11 @@ function StaffDetailDrawer({ staff, onClose, onToggleStatus, onToast, lockModalO
               <dl className="px-4 py-1 text-sm">
                 <div className="flex items-center justify-between gap-4 border-b border-[#DCECF8] py-1">
                   <dt className="text-[#526575]">Số điện thoại:</dt>
-                  <dd className="text-right text-[#1E293B]">{staff.phone}</dd>
+                  <dd className="text-right text-[#1E293B]">{staff.phone || '—'}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 border-b border-[#DCECF8] py-1">
                   <dt className="text-[#526575]">CCCD/Hộ chiếu:</dt>
-                  <dd className="text-right text-[#1E293B]">{staff.identification}</dd>
+                  <dd className="text-right text-[#1E293B]">{staff.identification || '—'}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-1">
                   <dt className="text-[#526575]">Trạng thái:</dt>
@@ -107,9 +120,11 @@ function StaffDetailDrawer({ staff, onClose, onToggleStatus, onToast, lockModalO
               <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-[10px] text-sm font-bold text-[#075A9C]">
                 NHẬT KÝ HOẠT ĐỘNG
               </h3>
-              {staff.activityLogs.length ? (
+              {loadingDetail && !staff.activityLogs ? (
+                <p className="px-4 py-3 text-sm text-[#526575]">Đang tải nhật ký hoạt động...</p>
+              ) : activityLogs.length ? (
                 <ul className="divide-y divide-[#DCECF8]">
-                  {staff.activityLogs.map((log) => (
+                  {activityLogs.map((log) => (
                     <li
                       key={`${log.action}-${log.date}`}
                       className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-sm"
@@ -131,31 +146,42 @@ function StaffDetailDrawer({ staff, onClose, onToggleStatus, onToast, lockModalO
           </div>
         </div>
 
-        <footer className="grid shrink-0 grid-cols-2 gap-3 border-t border-[#DCECF8] py-4">
-          <button
-            type="button"
-            onClick={() =>
-              onToast(
-                `Đã gửi link cài đặt mật khẩu mới đến ${staff.email} thành công.`,
-                'success',
-              )
-            }
-            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF]"
-          >
-            <FiKey aria-hidden="true" className="h-4 w-4" />
-            Cấp lại mật khẩu
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleStatus(staff)}
-            className={`h-10 rounded-lg border px-3 text-sm font-bold ${
-              isActive
-                ? 'border-[#D9534F] bg-white text-[#D9534F] hover:bg-[#F7FBFF]'
-                : 'border-[#2E8B57] bg-white text-[#2E8B57] hover:bg-[#F7FBFF]'
-            }`}
-          >
-            {isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-          </button>
+        <footer className="flex shrink-0 flex-col gap-3 border-t border-[#DCECF8] py-4">
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => onResetPassword(staff)}
+              disabled={busy}
+              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm font-bold text-[#526575] hover:bg-[#E8F5FF] disabled:opacity-60"
+            >
+              <FiKey aria-hidden="true" className="h-4 w-4" />
+              Cấp lại mật khẩu
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleStatus(staff)}
+              disabled={busy || isSelf}
+              title={isSelf ? 'Không thể tự khóa tài khoản của chính mình' : undefined}
+              className={`h-10 rounded-lg border px-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
+                isActive
+                  ? 'border-[#D9534F] bg-white text-[#D9534F] hover:bg-[#F7FBFF]'
+                  : 'border-[#2E8B57] bg-white text-[#2E8B57] hover:bg-[#F7FBFF]'
+              }`}
+            >
+              {isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+            </button>
+          </div>
+          {canDelete && !isSelf && (
+            <button
+              type="button"
+              onClick={() => onDelete(staff)}
+              disabled={busy}
+              className="flex items-center justify-center gap-2 self-center text-sm font-semibold text-[#D9534F] hover:underline disabled:opacity-60"
+            >
+              <FiTrash2 aria-hidden="true" className="h-4 w-4" />
+              Xóa tài khoản
+            </button>
+          )}
         </footer>
       </aside>
     </div>

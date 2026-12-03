@@ -33,30 +33,25 @@ const statusColors = {
   'Bảo trì': colors.red,
 };
 
-const defaultAmenities = [
-  { label: 'Wi-Fi 5GHz', Icon: FiWifi },
-  { label: 'Smart TV 43"', Icon: FiMonitor },
-  { label: 'Điều hòa 2 chiều', Icon: FiWind },
-  { label: 'Két an toàn', Icon: FiKey },
+const amenityIcons = [
+  { match: /wi-?fi/i, Icon: FiWifi },
+  { match: /tv/i, Icon: FiMonitor },
+  { match: /điều hòa/i, Icon: FiWind },
+  { match: /két/i, Icon: FiKey },
 ];
 
-const defaultActivities = [
-  {
-    title: 'Dọn phòng định kỳ ca sáng',
-    time: '09:15 Hôm nay',
-    description:
-      'Nhân viên Nguyễn Thị Lan thay khăn tắm, bổ sung 02 nước suối Lavie.',
-    Icon: MdCleaningServices,
-    iconColor: colors.blue,
-  },
-  {
-    title: 'Kiểm tra Minibar',
-    time: 'Hôm qua',
-    description: 'Đã ghi nhận tiêu thụ: 01 Lon Bia Heineken, 01 Hạt điều.',
-    Icon: MdOutlineInventory2,
-    iconColor: '#F97316',
-  },
+const activityIcons = [
+  { match: /dọn phòng/i, Icon: MdCleaningServices, color: colors.blue },
+  { match: /minibar/i, Icon: MdOutlineInventory2, color: '#F97316' },
 ];
+
+function getActivityIcon(title) {
+  return activityIcons.find(({ match }) => match.test(title || ''));
+}
+
+function getAmenityIcon(label) {
+  return amenityIcons.find(({ match }) => match.test(label || ''))?.Icon;
+}
 
 function DetailRow({ label, value, valueClassName = '' }) {
   return (
@@ -70,7 +65,9 @@ function DetailRow({ label, value, valueClassName = '' }) {
 }
 
 function RoomSpecs({ room }) {
-  const price = new Intl.NumberFormat('vi-VN').format(room.price ?? 150000);
+  const price = Number.isFinite(room.price)
+    ? new Intl.NumberFormat('vi-VN').format(room.price)
+    : '—';
 
   return (
     <section
@@ -79,20 +76,22 @@ function RoomSpecs({ room }) {
     >
       <div className="min-w-0 border-b border-[#DCECF8]/70 pb-3 min-[480px]:border-r min-[480px]:border-b-0 min-[480px]:pb-0 min-[480px]:pr-2">
         <h3 className="text-sm font-bold text-[#526575]">ĐƠN GIÁ ĐÊM</h3>
-        <p className="mt-1 text-lg font-bold text-[#075A9C]">{price} ₫</p>
+        <p className="mt-1 text-lg font-bold text-[#075A9C]">
+          {price === '—' ? price : `${price} ₫`}
+        </p>
         <p className="mt-1 text-xs text-[#526575]">Đã gồm VAT &amp; Phí</p>
       </div>
       <div className="min-w-0 border-b border-[#DCECF8]/70 pb-3 min-[480px]:border-r min-[480px]:border-b-0 min-[480px]:px-1 min-[480px]:pb-0">
         <h3 className="text-sm font-bold text-[#526575]">SỨC CHỨA</h3>
         <p className="mt-1 text-lg font-bold text-[#075A9C]">
-          {room.capacity ?? 3} Khách
+          {room.capacity ?? '—'}{room.capacity == null ? '' : ' Khách'}
         </p>
         <p className="mt-1 text-xs text-[#526575]">Tối đa</p>
       </div>
       <div className="min-w-0 min-[480px]:pl-1">
         <h3 className="text-sm font-bold text-[#526575]">GIƯỜNG</h3>
         <p className="mt-1 truncate text-lg font-bold text-[#075A9C]">
-          {room.bedType || '2 Twin Beds'}
+          {room.bedType || '—'}
         </p>
       </div>
     </section>
@@ -100,7 +99,7 @@ function RoomSpecs({ room }) {
 }
 
 function RoomInformation({ room }) {
-  const amenities = room.amenities || defaultAmenities;
+  const amenities = Array.isArray(room.amenities) ? room.amenities : [];
 
   return (
     <section className="rounded-xl border border-[#DCECF8] p-[17px]">
@@ -112,26 +111,38 @@ function RoomInformation({ room }) {
           className="inline-flex h-6 items-center rounded-full px-2.5 text-sm text-white"
           style={{ backgroundColor: statusColors[room.status] || colors.blueGray }}
         >
-          {room.status}
+          {room.status || '—'}
         </span>
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
-        <DetailRow label="Diện tích:" value={room.area || '28 m²'} />
-        <DetailRow label="Hướng nhìn:" value={room.view || 'Cửa sổ sân vườn'} />
-        <DetailRow label="Hút thuốc:" value={room.smoking || 'Không hút thuốc'} />
-        <DetailRow label="Khóa từ thông minh:" value={room.keyLock || 'Pin 94%'} />
+        <DetailRow label="Diện tích:" value={room.area || '—'} />
+        <DetailRow label="Hướng nhìn:" value={room.view || '—'} />
+        <DetailRow label="Hút thuốc:" value={room.smoking || '—'} />
+        <DetailRow label="Khóa từ thông minh:" value={room.keyLock || '—'} />
       </dl>
-      <ul className="mt-3 flex flex-wrap gap-1.5 border-t border-[#F1F5F9] pt-3">
-        {amenities.map(({ label, Icon }) => (
-          <li
-            key={label}
-            className="inline-flex items-center gap-1 rounded-md border border-[#DCECF8] px-2 py-1 text-xs text-[#526575]"
-          >
-            <Icon aria-hidden="true" className="h-3 w-3 shrink-0" />
-            {label}
-          </li>
-        ))}
-      </ul>
+      {amenities.length ? (
+        <ul className="mt-3 flex flex-wrap gap-1.5 border-t border-[#F1F5F9] pt-3">
+          {amenities.map((amenity, index) => {
+            const label = typeof amenity === 'string' ? amenity : amenity?.label;
+            const Icon = amenity && typeof amenity === 'object' && amenity.Icon
+              ? amenity.Icon
+              : getAmenityIcon(label);
+            return label ? (
+              <li
+                key={`${label}-${index}`}
+                className="inline-flex items-center gap-1 rounded-md border border-[#DCECF8] px-2 py-1 text-xs text-[#526575]"
+              >
+                {Icon && <Icon aria-hidden="true" className="h-3 w-3 shrink-0" />}
+                {label}
+              </li>
+            ) : null;
+          })}
+        </ul>
+      ) : (
+        <p className="mt-3 border-t border-[#F1F5F9] pt-3 text-xs text-[#526575]">
+          Chưa có thông tin tiện ích.
+        </p>
+      )}
     </section>
   );
 }
@@ -148,15 +159,12 @@ function GuestProfile({ room }) {
         </span>
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
-        <DetailRow label="Tên khách:" value={room.guestName || 'Nguyễn Văn A'} />
-        <DetailRow label="Số điện thoại:" value={room.guestPhone || '0912345678'} />
-        <DetailRow
-          label="Giờ Check-in:"
-          value={room.checkInTime || '14:00 - Hôm qua'}
-        />
+        <DetailRow label="Tên khách:" value={room.guestName || '—'} />
+        <DetailRow label="Số điện thoại:" value={room.guestPhone || '—'} />
+        <DetailRow label="Giờ Check-in:" value={room.checkInTime || '—'} />
         <DetailRow
           label="Dự kiến Check-out:"
-          value={room.expectedCheckOut || '29/10/2026'}
+          value={room.expectedCheckOut || '—'}
           valueClassName="text-[#F97316]"
         />
       </dl>
@@ -164,42 +172,61 @@ function GuestProfile({ room }) {
   );
 }
 
-function ActivityLog({ activities = defaultActivities }) {
+function ActivityLog({ activities }) {
+  const entries = Array.isArray(activities) ? activities : [];
+
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-[#075A9C]">NHẬT KÝ VẬN HÀNH</h3>
-        <span className="text-xs text-[#526575]">2 sự kiện ghi nhận gần nhất</span>
+        <span className="text-xs text-[#526575]">
+          {entries.length
+            ? `${entries.length} sự kiện ghi nhận gần nhất`
+            : 'Chưa có lịch sử vận hành'}
+        </span>
       </div>
-      <ul className="flex flex-col gap-3">
-        {activities.map(({ title, time, description, Icon, iconColor }) => (
-          <li
-            key={`${title}-${time}`}
-            className="flex min-w-0 items-center gap-2 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-[13px] py-[11px]"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-              <Icon
-                aria-hidden="true"
-                className="h-[17px] w-[17px]"
-                style={{ color: iconColor }}
-              />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center justify-between gap-2">
-                <h4 className="truncate text-sm font-bold text-[#526575]">
-                  {title}
-                </h4>
-                <time className="shrink-0 rounded border border-[#DCECF8] bg-white/80 px-1.5 py-0.5 text-xs text-[#526575]">
-                  {time}
-                </time>
-              </div>
-              <p className="mt-1 text-xs leading-4 text-[#475569]">
-                {description}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {entries.length ? (
+        <ul className="flex flex-col gap-3">
+          {entries.map((activity, index) => {
+            const activityIcon = getActivityIcon(activity.title);
+            const Icon = activity.Icon || activityIcon?.Icon;
+            const iconColor = activity.iconColor || activityIcon?.color || colors.blue;
+            return (
+              <li
+                key={`${activity.title || 'event'}-${activity.time || index}`}
+                className="flex min-w-0 items-center gap-2 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-[13px] py-[11px]"
+              >
+                {Icon && (
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                    <Icon
+                      aria-hidden="true"
+                      className="h-[17px] w-[17px]"
+                      style={{ color: iconColor }}
+                    />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <h4 className="truncate text-sm font-bold text-[#526575]">
+                      {activity.title || '—'}
+                    </h4>
+                    <time className="shrink-0 rounded border border-[#DCECF8] bg-white/80 px-1.5 py-0.5 text-xs text-[#526575]">
+                      {activity.time || '—'}
+                    </time>
+                  </div>
+                  <p className="mt-1 text-xs leading-4 text-[#475569]">
+                    {activity.description || '—'}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="rounded-xl border border-[#DCECF8] bg-[#F7FBFF] px-[13px] py-[11px] text-sm text-[#526575]">
+          Chưa có lịch sử vận hành.
+        </p>
+      )}
     </section>
   );
 }
@@ -216,7 +243,7 @@ export default function RoomDetailDrawer({
   const closeTimer = useRef(null);
   const isOccupied = room.status === 'Đang lưu trú';
   const canAssign = room.status === 'Sẵn sàng';
-  const floorNumber = room.floor?.replace(/^T/i, '') || '1';
+  const floorNumber = room.floor?.replace(/^T/i, '') || '—';
 
   const dismiss = useCallback(
     (callback = onClose) => {
@@ -281,7 +308,7 @@ export default function RoomDetailDrawer({
               Phòng {room.number}
             </h2>
             <p className="text-xs leading-4 text-[#526575]">
-              Tầng {floorNumber} — {room.areaName || 'Khu vực trung tâm'}
+              Tầng {floorNumber} — {room.areaName || '—'}
             </p>
           </div>
           <button
@@ -297,7 +324,7 @@ export default function RoomDetailDrawer({
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-1">
           <RoomSpecs room={room} />
           {isOccupied ? <GuestProfile room={room} /> : <RoomInformation room={room} />}
-          <ActivityLog activities={room.activities || defaultActivities} />
+          <ActivityLog activities={room.activities} />
 
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-bold text-[#075A9C]">
@@ -338,6 +365,7 @@ export default function RoomDetailDrawer({
           <div className="flex min-w-0 flex-col items-stretch justify-end gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <button
               type="button"
+              disabled={!onEdit}
               onClick={handleEdit}
               className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-bold ${
                 isOccupied
@@ -351,7 +379,7 @@ export default function RoomDetailDrawer({
             {!isOccupied && (
               <button
                 type="button"
-                disabled={!canAssign}
+                disabled={!onAssign || !canAssign}
                 onClick={() => onAssign?.(room)}
                 className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold ${
                   canAssign

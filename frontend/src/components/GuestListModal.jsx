@@ -17,16 +17,22 @@ function GuestListModal({
   onClose,
   onSave,
 }) {
-  const [entries, setEntries] = useState(() =>
-    guests?.length
-      ? guests.map((guest) => ({ ...emptyGuest(), ...guest }))
-      : [{ ...emptyGuest(), name: primaryGuest || '' }, emptyGuest()],
-  );
+  const maxGuests = Number(room?.maxGuests) || 2;
+  const [entries, setEntries] = useState(() => {
+    if (guests?.length) {
+      return guests.map((guest) => ({ ...emptyGuest(), ...guest }));
+    }
+    return [
+      { ...emptyGuest(), name: primaryGuest || '' },
+      ...(maxGuests > 1 ? [emptyGuest()] : []),
+    ];
+  });
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
   const updateEntry = (index, key, value) => {
+    setError('');
     setEntries((current) =>
       current.map((entry, entryIndex) =>
         entryIndex === index ? { ...entry, [key]: value } : entry,
@@ -45,6 +51,14 @@ function GuestListModal({
 
     if (incompleteEntry) {
       setError('Vui lòng nhập họ tên và CCCD / Passport cho từng khách.');
+      return;
+    }
+    if (!completedEntries.length) {
+      setError('Vui lòng nhập ít nhất một khách lưu trú.');
+      return;
+    }
+    if (completedEntries.length > maxGuests) {
+      setError(`Phòng chỉ cho phép tối đa ${maxGuests} khách.`);
       return;
     }
 
@@ -77,7 +91,7 @@ function GuestListModal({
               <span aria-hidden="true">•</span>
               <span>{room?.roomType ? `Loại ${room.roomType}` : `Loại ${room?.type || 'A'}`}</span>
               <span aria-hidden="true">•</span>
-              <span>Tiêu chuẩn {room?.guests || 2} khách</span>
+              <span>Tối đa {maxGuests} khách</span>
             </p>
           </div>
           <button
@@ -104,11 +118,12 @@ function GuestListModal({
                 {entries.length > 1 && (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setError('');
                       setEntries((current) =>
                         current.filter((_, entryIndex) => entryIndex !== index),
-                      )
-                    }
+                      );
+                    }}
                     className="rounded-md p-1.5 text-[#526575] hover:bg-[#F7FBFF] hover:text-[#D9534F]"
                     aria-label={`Xóa khách ${index + 1}`}
                   >
@@ -169,8 +184,16 @@ function GuestListModal({
 
           <button
             type="button"
-            onClick={() => setEntries((current) => [...current, emptyGuest()])}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#DCECF8] text-sm font-bold text-[#526575] hover:bg-[#F7FBFF]"
+            onClick={() => {
+              setError('');
+              setEntries((current) =>
+                current.length < maxGuests
+                  ? [...current, emptyGuest()]
+                  : current,
+              );
+            }}
+            disabled={entries.length >= maxGuests}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#DCECF8] text-sm font-bold text-[#526575] hover:bg-[#F7FBFF] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FiPlus aria-hidden="true" />
             Thêm khách ở
@@ -178,6 +201,7 @@ function GuestListModal({
               (Phụ thu người thứ 3 +25% đơn giá)
             </span>
           </button>
+          <p className="text-xs text-[#526575]">Tối đa {maxGuests} khách.</p>
           {error && (
             <p role="alert" className="text-sm text-[#D9534F]">
               {error}

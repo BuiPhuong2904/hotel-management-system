@@ -21,10 +21,31 @@ const time = (label) => (raw) => {
 };
 
 const VALIDATORS = {
+  HotelName: (raw) => {
+    if (typeof raw !== 'string') return { error: 'Tên khách sạn phải là chuỗi' };
+    const value = raw.trim();
+    if (!value || Array.from(value).length > 100 || /[\u0000-\u001f\u007f]/u.test(value)) {
+      return { error: 'Tên khách sạn phải từ 1 đến 100 ký tự và không chứa ký tự điều khiển' };
+    }
+    return { value };
+  },
+  HotelTimezone: (raw) => {
+    if (typeof raw !== 'string' || !raw.trim() || raw.trim().length > 100) {
+      return { error: 'Múi giờ IANA không hợp lệ' };
+    }
+    const value = raw.trim();
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: value });
+      return { value };
+    } catch {
+      return { error: 'Múi giờ IANA không hợp lệ' };
+    }
+  },
   SurchargeThirdGuestRate: rate('Tỉ lệ phụ thu khách thứ 3'),
   MinDepositRateOnline: rate('Tỉ lệ cọc tối thiểu'),
   EarlyCheckInSurchargeRate: rate('Phụ thu nhận phòng sớm'),
   LateCheckOutSurchargeRate: rate('Phụ thu trả phòng trễ'),
+  VatRate: rate('Thuế VAT'),
   StandardCheckInTime: time('Giờ nhận phòng chuẩn'),
   StandardCheckOutTime: time('Giờ trả phòng chuẩn'),
   ForeignerCoefficient: (raw) => {
@@ -51,11 +72,15 @@ exports.getSettings = async (req, res) => {
 // PUT /api/v1/settings/:key (chỉ Admin)
 exports.updateSetting = async (req, res) => {
   try {
-    const { key } = req.params;
+    const key = req.params.key.toLowerCase() === 'vatrate' ? 'VatRate' : req.params.key;
     const validate = Object.prototype.hasOwnProperty.call(VALIDATORS, key) ? VALIDATORS[key] : null;
     if (!validate) return fail(res, 404, 'Không có tham số này');
 
-    const result = validate(req.body && req.body.value);
+    const raw = req.body?.value;
+    if (!['string', 'number'].includes(typeof raw)) {
+      return fail(res, 400, 'value phải là chuỗi hoặc số');
+    }
+    const result = validate(raw);
     if (result.error) return fail(res, 400, result.error);
 
     const updated = await SettingModel.update(key, result.value);

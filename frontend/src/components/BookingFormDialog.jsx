@@ -14,6 +14,8 @@ const paymentOptions = [
   'Thẻ ngân hàng',
 ];
 
+const reservingStatuses = new Set(['Pending', 'Confirmed', 'CheckedIn']);
+
 const toDateInput = (date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -41,32 +43,36 @@ function getRoomRow(room, index = 0) {
     roomType: room?.type || 'A',
     roomNumber: room?.number || '',
     guests: '2',
-    foreignGuest: index === 0,
+    foreignGuest: false,
     price: parsePrice(room?.price),
   };
 }
 
-function createInitialForm(booking, room, rooms) {
+function createInitialForm(booking, room, rooms, bookings) {
   if (!booking) {
-    const firstRoom = rooms[0];
-    const secondRoom = rooms[1];
+    const checkIn = toDateInput(new Date());
+    const checkOut = toDateInput(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    const firstRoom =
+      rooms.find(
+        (item) =>
+          item.apiStatus !== 'Maintenance' &&
+          !bookings.some(
+            (existing) =>
+              reservingStatuses.has(existing.apiStatus) &&
+              existing.checkIn < checkOut &&
+              existing.checkOut > checkIn &&
+              existing.roomRows.some(
+                (row) => String(row.roomId) === String(item.id),
+              ),
+          ),
+      ) || rooms.find((item) => item.apiStatus !== 'Maintenance');
     return {
       guest: '',
       phone: '',
       source: sourceOptions[0],
-      checkIn: '2026-11-01',
-      checkOut: '2026-11-02',
-      roomRows: [
-        {
-          ...getRoomRow(firstRoom),
-          foreignGuest: true,
-          price: parsePrice(firstRoom?.price) * 1.5,
-        },
-        {
-          ...getRoomRow(secondRoom, 1),
-          foreignGuest: false,
-        },
-      ],
+      checkIn,
+      checkOut,
+      roomRows: [getRoomRow(firstRoom)],
       note: '',
       paymentMethod: paymentOptions[0],
       depositPercent: 30,
@@ -123,11 +129,19 @@ function SectionTitle({ children }) {
   );
 }
 
-function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
+function BookingFormDialog({
+  booking,
+  room,
+  rooms,
+  bookings = [],
+  onClose,
+  onSave,
+}) {
   const isEditing = Boolean(booking);
   const [form, setForm] = useState(() =>
-    createInitialForm(booking, room, rooms),
+    createInitialForm(booking, room, rooms, bookings),
   );
+  const [formError, setFormError] = useState('');
   const nights = useMemo(() => {
     if (!form.checkIn || !form.checkOut) return 1;
     const start = new Date(`${form.checkIn}T00:00:00`);
@@ -140,6 +154,52 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
   );
   const total = roomTotal * nights;
   const deposit = Math.round((total * form.depositPercent) / 100);
+  const editingRoomIds = new Set(
+    (booking?.roomRows || [])
+      .map((row) => row.roomId)
+      .filter((roomId) => roomId !== undefined && roomId !== null)
+      .map(String),
+  );
+  if (room?.id !== undefined && room?.id !== null) {
+    editingRoomIds.add(String(room.id));
+  }
+  const editingRoomNumbers = new Set(
+    (booking?.roomRows || [])
+      .map((row) => row.roomNumber)
+      .filter(Boolean)
+      .map(String),
+  );
+  if (room?.number) editingRoomNumbers.add(String(room.number));
+
+  const availableRoomsFor = (row) =>
+    rooms.filter((candidate) => {
+      const candidateNumber = String(candidate.number);
+      if (
+        form.roomRows.some(
+          (otherRow) =>
+            otherRow.id !== row.id &&
+            String(otherRow.roomNumber) === candidateNumber,
+        )
+      ) {
+        return false;
+      }
+      const isEditingRoom =
+        editingRoomIds.has(String(candidate.id)) ||
+        editingRoomNumbers.has(candidateNumber);
+      if (candidate.apiStatus === 'Maintenance' && !isEditingRoom) return false;
+
+      return !bookings.some(
+        (existing) =>
+          reservingStatuses.has(existing.apiStatus) &&
+          String(existing.id) !== String(booking?.id) &&
+          existing.checkIn < form.checkOut &&
+          existing.checkOut > form.checkIn &&
+          existing.roomRows.some(
+            (existingRoom) =>
+              String(existingRoom.roomId) === String(candidate.id),
+          ),
+      );
+    });
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -169,7 +229,11 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
   };
 
   const changeRoom = (id, number) => {
-    const selected = rooms.find((item) => item.number === number);
+    const row = form.roomRows.find((item) => item.id === id);
+    if (!row) return;
+    const selected = availableRoomsFor(row).find(
+      (item) => String(item.number) === String(number),
+    );
     if (!selected) return;
     setForm((current) => ({
       ...current,
@@ -179,8 +243,7 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
               ...row,
               roomNumber: selected.number,
               roomType: selected.type,
-              price:
-                parsePrice(selected.price) * (row.foreignGuest ? 1.5 : 1),
+              price: parsePrice(selected.basePrice ?? selected.price),
             }
           : row,
       ),
@@ -188,7 +251,11 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
   };
 
   const changeRoomType = (id, type) => {
-    const matchingRoom = rooms.find((item) => item.type === type);
+    const row = form.roomRows.find((item) => item.id === id);
+    if (!row) return;
+    const matchingRoom = availableRoomsFor(row).find(
+      (item) => item.type === type,
+    );
     setForm((current) => ({
       ...current,
       roomRows: current.roomRows.map((row) =>
@@ -196,14 +263,10 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
           ? {
               ...row,
               roomType: type,
-              ...(matchingRoom
-                ? {
-                    roomNumber: matchingRoom.number,
-                    price:
-                      parsePrice(matchingRoom.price) *
-                      (row.foreignGuest ? 1.5 : 1),
-                  }
-                : {}),
+              roomNumber: matchingRoom?.number || '',
+              price: matchingRoom
+                ? parsePrice(matchingRoom.basePrice ?? matchingRoom.price)
+                : 0,
             }
           : row,
       ),
@@ -211,21 +274,12 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
   };
 
   const changeForeignGuest = (row, checked) => {
-    const selectedRoom = rooms.find((item) => item.number === row.roomNumber);
     updateRoomRow(row.id, 'foreignGuest', checked);
-    if (selectedRoom) {
-      updateRoomRow(
-        row.id,
-        'price',
-        parsePrice(selectedRoom.price) * (checked ? 1.5 : 1),
-      );
-    }
   };
 
   const addRoom = () => {
-    const selected = rooms.find(
-      (item) => !form.roomRows.some((row) => row.roomNumber === item.number),
-    ) || rooms[0];
+    const selected = availableRoomsFor({ id: null, roomNumber: '' })[0];
+    if (!selected) return;
     setForm((current) => ({
       ...current,
       roomRows: [...current.roomRows, getRoomRow(selected, current.roomRows.length)],
@@ -244,6 +298,17 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    const hasUnavailableRoom = form.roomRows.some(
+      (row) =>
+        !availableRoomsFor(row).some(
+          (candidate) => String(candidate.number) === String(row.roomNumber),
+        ),
+    );
+    if (hasUnavailableRoom) {
+      setFormError('Vui lòng chọn phòng còn trống cho từng dòng.');
+      return;
+    }
+    setFormError('');
     onSave({
       guest: form.guest.trim(),
       phone: form.phone.trim(),
@@ -278,9 +343,9 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
         aria-modal="true"
         aria-labelledby="booking-dialog-title"
         onSubmit={handleSubmit}
-        className="flex h-[663px] max-h-[90vh] w-full max-w-[800px] flex-col gap-4 rounded-xl bg-white px-4 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.1)] sm:px-6"
+        className="flex h-165.75 max-h-[90vh] w-full max-w-200 flex-col gap-4 rounded-xl bg-white px-4 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.1)] sm:px-6"
       >
-        <header className="flex min-h-[34px] shrink-0 items-center justify-between border-b border-[#DCECF8]">
+        <header className="flex min-h-8.5 shrink-0 items-center justify-between border-b border-[#DCECF8]">
           <h2
             id="booking-dialog-title"
             className="min-w-0 truncate text-xl font-bold text-[#075A9C] sm:text-2xl"
@@ -325,7 +390,7 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                   />
                 </FormField>
               </div>
-              <FormField label="Nguồn đặt" className="sm:max-w-[347px]">
+              <FormField label="Nguồn đặt" className="sm:max-w-86.75">
                 <div className="relative">
                   <select
                     value={form.source}
@@ -402,6 +467,10 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                     key={row.id}
                     className="grid grid-cols-2 gap-2 rounded-lg border border-[#DCECF8] bg-white p-2 sm:grid-cols-[minmax(100px,1.1fr)_minmax(100px,1fr)_78px_minmax(112px,auto)_minmax(112px,126px)_auto] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
                   >
+                    {(() => {
+                      const rowRooms = availableRoomsFor(row);
+                      return (
+                        <>
                     <label className="relative min-w-0">
                       <span className="sr-only">Loại phòng {index + 1}</span>
                       <img
@@ -418,6 +487,9 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                         }
                         className="h-10 w-full min-w-0 appearance-none rounded-lg border border-[#DCECF8] bg-white pl-8 pr-2 text-sm text-[#526575]"
                       >
+                        <option value="" disabled>
+                          Chọn phòng
+                        </option>
                         {['A', 'B', 'C'].map((type) => (
                           <option key={type} value={type}>
                             Loại {type}
@@ -436,11 +508,23 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                       <select
                         aria-label={`Số phòng ${index + 1}`}
                         required
-                        value={row.roomNumber}
+                        value={
+                          rowRooms.some(
+                            (item) =>
+                              String(item.number) === String(row.roomNumber),
+                          )
+                            ? row.roomNumber
+                            : ''
+                        }
                         onChange={(event) => changeRoom(row.id, event.target.value)}
                         className="h-10 w-full min-w-0 appearance-none rounded-lg border border-[#DCECF8] bg-white pl-8 pr-2 text-sm text-[#526575]"
                       >
-                        {rooms.map((item) => (
+                        <option value="" disabled>
+                          Chọn phòng
+                        </option>
+                        {rowRooms
+                          .filter((item) => item.type === row.roomType)
+                          .map((item) => (
                           <option key={item.number} value={item.number}>
                             P.{item.number}
                           </option>
@@ -499,18 +583,15 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                       <span className="sr-only">Đơn giá phòng {index + 1}</span>
                       <input
                         type="text"
-                        inputMode="numeric"
+                        readOnly
                         value={formatPrice(row.price)}
-                        onChange={(event) => {
-                          const amount = Number(
-                            event.target.value.replace(/\D/g, ''),
-                          );
-                          updateRoomRow(row.id, 'price', amount);
-                        }}
                         className="w-full min-w-0 bg-transparent text-right outline-none"
                       />
                       <span className="shrink-0">VNĐ</span>
                     </label>
+                        </>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>
@@ -519,6 +600,7 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                 <button
                   type="button"
                   onClick={addRoom}
+                  disabled={!availableRoomsFor({ id: null, roomNumber: '' }).length}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D8BEA] hover:text-[#075A9C]"
                 >
                   <FiPlus aria-hidden="true" className="h-4 w-4" />
@@ -543,6 +625,11 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                   Xóa 1 phòng
                 </button>
               </div>
+              {formError && (
+                <p role="alert" className="text-sm text-[#D9534F]">
+                  {formError}
+                </p>
+              )}
 
               <FormField label="Ghi chú đơn đặt">
                 <textarea
@@ -613,7 +700,7 @@ function BookingFormDialog({ booking, room, rooms, onClose, onSave }) {
                       type="button"
                       aria-pressed={selected}
                       onClick={() => updateForm('depositPercent', percentage)}
-                      className={`h-6 min-w-[58px] rounded-md px-3 text-xs ${
+                      className={`h-6 min-w-14.5 rounded-md px-3 text-xs ${
                         selected
                           ? 'bg-[#0D8BEA] text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]'
                           : 'border border-[#DCECF8] bg-white text-[#526575]'

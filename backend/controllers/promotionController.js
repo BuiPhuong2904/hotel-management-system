@@ -48,6 +48,10 @@ const parseFields = (body) => {
   if (!Number.isFinite(MaxDiscountAmount) || MaxDiscountAmount < 0 || MaxDiscountAmount > MAX_AMOUNT) {
     return { error: 'Mức giảm tối đa phải là số từ 0 trở lên' };
   }
+  const { UsageLimit } = body;
+  if (UsageLimit != null && (!Number.isInteger(UsageLimit) || UsageLimit < 1 || UsageLimit > 4294967295)) {
+    return { error: 'Giới hạn lượt dùng phải là số nguyên dương tối đa 4294967295 hoặc null' };
+  }
   if (!StartDate || !EndDate) {
     return { error: 'Thời gian hiệu lực không hợp lệ (dạng YYYY-MM-DD hoặc YYYY-MM-DD HH:mm)' };
   }
@@ -55,7 +59,7 @@ const parseFields = (body) => {
   if (!STATUSES.includes(Status)) return { error: `Trạng thái phải là một trong: ${STATUSES.join(', ')}` };
   if (Note && Note.length > 255) return { error: 'Mô tả tối đa 255 ký tự' };
 
-  return { data: { PromoCode, DiscountPercent, MaxDiscountAmount, StartDate, EndDate, Status, Note } };
+  return { data: { PromoCode, DiscountPercent, MaxDiscountAmount, StartDate, EndDate, Status, Note, UsageLimit } };
 };
 
 // GET /api/v1/promotions   (Admin)
@@ -81,6 +85,7 @@ exports.checkPromotion = async (req, res) => {
         PromoCode: promo.PromoCode,
         DiscountPercent: Number(promo.DiscountPercent),
         MaxDiscountAmount: Number(promo.MaxDiscountAmount),
+        RemainingUses: promo.UsageLimit === null ? null : promo.UsageLimit - promo.UsedCount,
         EndDate: rules.toDateTimeString(promo.EndDate),
         Note: promo.Note,
       },
@@ -131,6 +136,22 @@ exports.updatePromotion = async (req, res) => {
       message: 'Đã cập nhật mã khuyến mãi',
       data: await PromotionModel.getById(req.params.id),
     });
+  } catch (err) {
+    return handleError(res, err);
+  }
+};
+
+// PATCH /api/v1/promotions/:id/status
+exports.updatePromotionStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!isValidId(id)) return fail(res, 400, 'Mã khuyến mãi không hợp lệ');
+    const status = req.body?.Status;
+    if (!STATUSES.includes(status)) return fail(res, 400, 'Status phải là Active hoặc Inactive');
+    if (!await PromotionModel.updateStatus(id, status)) {
+      return fail(res, 404, 'Không tìm thấy mã khuyến mãi');
+    }
+    return res.json({ success: true, data: { PromoID: Number(id), Status: status } });
   } catch (err) {
     return handleError(res, err);
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FiChevronLeft,
   FiChevronRight,
@@ -12,107 +12,67 @@ import {
   FiUnlock,
 } from 'react-icons/fi';
 import AddStaffModal from '../components/AddStaffModal';
+import ConfirmDialog from '../components/ConfirmDialog';
+import CredentialsModal from '../components/CredentialsModal';
+import CustomerStatusBadge from '../components/CustomerStatusBadge';
 import EditStaffModal from '../components/EditStaffModal';
 import LockStaffModal from '../components/LockStaffModal';
 import StaffDetailDrawer from '../components/StaffDetailDrawer';
 import ToastNotification from '../components/ToastNotification';
+import { getErrorMessage } from '../services/apiClient';
+import { fetchCurrentUser } from '../services/authService';
+import {
+  createUser,
+  deleteUser,
+  getUser,
+  listUsers,
+  lockUser,
+  resetUserPassword,
+  unlockUser,
+  updateUser,
+} from '../services/userService';
+import { STAFF_ROLES, useSession } from '../utils/auth';
+import {
+  ROLE_VALUES,
+  STATUS_VALUES,
+  toProfilePayload,
+  toStaffView,
+} from '../utils/userMappers';
 
-const initialStaff = [
-  {
-    id: 'staff-1',
-    name: 'Lê Thành Đạt',
-    phone: '0901.234.567',
-    email: 'dat.le@grandhotel.vn',
-    identification: '079123000321',
-    role: 'Quản trị viên',
-    accessScope: 'Toàn quyền hệ thống',
-    status: 'Đang hoạt động',
-    note: 'Phụ trách vận hành và quản trị hệ thống của toàn bộ chi nhánh.',
-    activityLogs: [
-      { action: 'Cập nhật danh mục phòng', date: '24/10/2026 09:15', status: 'Hoàn tất' },
-      { action: 'Đăng nhập hệ thống', date: '24/10/2026 08:00', status: 'Thành công' },
-    ],
-  },
-  {
-    id: 'staff-2',
-    name: 'Nguyễn Minh Anh',
-    phone: '0912.839.221',
-    email: 'minhanh@grandhotel.vn',
-    identification: '079123000123',
-    role: 'Lễ tân',
-    accessScope: 'Quản lý Đặt phòng',
-    status: 'Đang hoạt động',
-    note: 'Nhân viên xuất sắc tháng 9. Đã hoàn thành khóa đào tạo quản trị rủi ro.',
-    activityLogs: [
-      { action: 'Tạo hóa đơn INV-1024', date: '24/10/2026 09:15', status: 'Hoàn tất' },
-      { action: 'Đăng nhập hệ thống', date: '24/10/2026 08:00', status: 'Thành công' },
-    ],
-  },
-  {
-    id: 'staff-3',
-    name: 'Lê Thu Hà',
-    phone: '0988.777.666',
-    email: 'thuha@grandhotel.vn',
-    identification: '079123000456',
-    role: 'Lễ tân',
-    accessScope: 'Quản lý Đặt phòng',
-    status: 'Ngừng hoạt động',
-    note: 'Tạm ngừng công tác theo kế hoạch nhân sự.',
-    activityLogs: [
-      { action: 'Hoàn tất bàn giao ca', date: '23/10/2026 17:30', status: 'Hoàn tất' },
-      { action: 'Đăng xuất hệ thống', date: '23/10/2026 17:45', status: 'Thành công' },
-    ],
-  },
-  {
-    id: 'staff-4',
-    name: 'Trần Quốc Bảo',
-    phone: '0909.111.222',
-    email: 'quocbao@grandhotel.vn',
-    identification: '079123000789',
-    role: 'Lễ tân',
-    accessScope: 'Quản lý Đặt phòng',
-    status: 'Ngừng hoạt động',
-    note: 'Đang chờ xác nhận lịch làm việc mới.',
-    activityLogs: [
-      { action: 'Cập nhật hồ sơ khách hàng', date: '22/10/2026 14:10', status: 'Hoàn tất' },
-      { action: 'Đăng nhập hệ thống', date: '22/10/2026 08:02', status: 'Thành công' },
-    ],
-  },
-  {
-    id: 'staff-5',
-    name: 'Phạm Ngọc Lan',
-    phone: '0934.555.888',
-    email: 'ngoclan@grandhotel.vn',
-    identification: '079123001234',
-    role: 'Quản trị viên',
-    accessScope: 'Toàn quyền hệ thống',
-    status: 'Đang hoạt động',
-    note: 'Quản lý nhân sự và phân quyền hệ thống.',
-    activityLogs: [
-      { action: 'Phân quyền nhân viên', date: '21/10/2026 11:20', status: 'Hoàn tất' },
-      { action: 'Đăng nhập hệ thống', date: '21/10/2026 08:15', status: 'Thành công' },
-    ],
-  },
-];
-
+const ALL = 'Tất cả';
 const pageSize = 10;
+const SEARCH_DEBOUNCE_MS = 300;
 
-const summaryCardStyles = [
-  { title: 'TỔNG NHÂN SỰ', color: '#075A9C', detail: 'Toàn bộ chi nhánh' },
-  { title: 'ĐANG HOẠT ĐỘNG', color: '#0D8BEA', detail: 'tổng nhân sự' },
-  { title: 'NGỪNG HOẠT ĐỘNG', color: '#D9534F', detail: 'Đã khóa tài khoản' },
-  { title: 'QUẢN TRỊ VIÊN', color: '#D97706', detail: 'Nắm toàn quyền hệ thống' },
+const summaryCards = [
+  { title: 'TỔNG NHÂN SỰ', note: 'Toàn bộ chi nhánh', color: '#075A9C' },
+  { title: 'ĐANG HOẠT ĐỘNG', note: 'tổng nhân sự', color: '#0D8BEA' },
+  { title: 'NGỪNG HOẠT ĐỘNG', note: 'Đã khóa tài khoản', color: '#D9534F' },
+  {
+    title: 'QUẢN TRỊ VIÊN',
+    note: 'Nắm toàn quyền hệ thống',
+    color: '#D97706',
+  },
 ];
 
 function StaffPage() {
-  const [staffMembers, setStaffMembers] = useState(initialStaff);
+  const currentUserId = useSession()?.user.id;
+  const [staffMembers, setStaffMembers] = useState([]);
+  const [summary, setSummary] = useState({});
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('Tất cả');
-  const [statusFilter, setStatusFilter] = useState('Tất cả');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState(ALL);
+  const [statusFilter, setStatusFilter] = useState(ALL);
   const [selectedStaffId, setSelectedStaffId] = useState(null);
-  const [editingStaffId, setEditingStaffId] = useState(null);
-  const [lockingStaffId, setLockingStaffId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [editingStaff, setEditingStaff] = useState(null);
+  const [lockingStaff, setLockingStaff] = useState(null);
+  const [confirm, setConfirm] = useState(null);
+  const [issuedCredentials, setIssuedCredentials] = useState(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(1);
   const [toast, setToast] = useState({ message: '', type: 'success' });
 
@@ -125,116 +85,176 @@ function StaffPage() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const notify = (message, type = 'success') => setToast({ message, type });
-  const selectedStaff =
-    staffMembers.find((staff) => staff.id === selectedStaffId) || null;
-  const editingStaff =
-    staffMembers.find((staff) => staff.id === editingStaffId) || null;
-  const lockingStaff =
-    staffMembers.find((staff) => staff.id === lockingStaffId) || null;
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
 
-  const summary = [
-    String(staffMembers.length).padStart(2, '0'),
-    String(staffMembers.filter((staff) => staff.status === 'Đang hoạt động').length).padStart(2, '0'),
-    String(staffMembers.filter((staff) => staff.status === 'Ngừng hoạt động').length).padStart(2, '0'),
-    String(staffMembers.filter((staff) => staff.role === 'Quản trị viên').length).padStart(2, '0'),
+  // Tải danh sách nhân sự (Admin + Lễ tân) theo bộ lọc
+  const requestKey = `${debouncedSearch}|${roleFilter}|${statusFilter}|${reloadToken}`;
+  const loading = loadedKey !== requestKey;
+  useEffect(() => {
+    let ignore = false;
+    listUsers({
+      role: ROLE_VALUES[roleFilter] || STAFF_ROLES.join(','),
+      status: STATUS_VALUES[statusFilter],
+      search: debouncedSearch || undefined,
+    })
+      .then((result) => {
+        if (ignore) return;
+        setStaffMembers(result.data.map(toStaffView));
+        setSummary(result.summary || {});
+        setLoadError('');
+        setLoadedKey(requestKey);
+      })
+      .catch((error) => {
+        if (ignore) return;
+        setLoadError(getErrorMessage(error, 'Không thể tải danh sách nhân viên.'));
+        setLoadedKey(requestKey);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [debouncedSearch, roleFilter, statusFilter, reloadToken, requestKey]);
+
+  // Tải nhật ký hoạt động khi mở drawer
+  useEffect(() => {
+    if (!selectedStaffId) return undefined;
+    let ignore = false;
+    getUser(selectedStaffId)
+      .then((user) => {
+        if (!ignore) setDetail({ id: selectedStaffId, data: toStaffView(user) });
+      })
+      .catch((error) => {
+        if (!ignore) setToast({ message: getErrorMessage(error), type: 'error' });
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [selectedStaffId, reloadToken]);
+
+  const notify = (message, type = 'success') => setToast({ message, type });
+  const reload = () => setReloadToken((token) => token + 1);
+  const isSelf = (staff) => staff?.id === currentUserId;
+
+  const listedStaff = staffMembers.find((staff) => staff.id === selectedStaffId);
+  const detailData = detail?.id === selectedStaffId ? detail.data : null;
+  const selectedStaff =
+    selectedStaffId && (listedStaff || detailData) ? { ...listedStaff, ...detailData } : null;
+
+  const total = Number(summary.Total || 0);
+  const summaryValues = [
+    total,
+    Number(summary.Active || 0),
+    Number(summary.Inactive || 0) + Number(summary.Blocked || 0),
+    Number(summary.Admins || 0),
   ];
 
-  const filteredStaff = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('vi');
-    return staffMembers.filter((staff) => {
-      const matchesRole = roleFilter === 'Tất cả' || staff.role === roleFilter;
-      const matchesStatus =
-        statusFilter === 'Tất cả' || staff.status === statusFilter;
-      const matchesSearch =
-        !query ||
-        [
-          staff.name,
-          staff.phone,
-          staff.email,
-          staff.identification,
-          staff.role,
-          staff.accessScope,
-        ].some((value) => value.toLocaleLowerCase('vi').includes(query));
-      return matchesRole && matchesStatus && matchesSearch;
-    });
-  }, [roleFilter, search, staffMembers, statusFilter]);
-
-  const pageCount = Math.max(1, Math.ceil(filteredStaff.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(staffMembers.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const visibleStaff = filteredStaff.slice(
+  const visibleStaff = staffMembers.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
-  const rangeStart = filteredStaff.length ? (currentPage - 1) * pageSize + 1 : 0;
-  const rangeEnd = Math.min(currentPage * pageSize, filteredStaff.length);
+  const rangeStart = staffMembers.length ? (currentPage - 1) * pageSize + 1 : 0;
+  const rangeEnd = Math.min(currentPage * pageSize, staffMembers.length);
 
   const resetFilters = () => {
     setSearch('');
-    setRoleFilter('Tất cả');
-    setStatusFilter('Tất cả');
+    setDebouncedSearch('');
+    setRoleFilter(ALL);
+    setStatusFilter(ALL);
     setPage(1);
+    reload();
   };
 
-  const addStaff = (form) => {
-    const staff = {
-      ...form,
-      id: `staff-${Date.now()}`,
-      accessScope:
-        form.role === 'Quản trị viên' ? 'Toàn quyền hệ thống' : 'Quản lý Đặt phòng',
-      status: 'Đang hoạt động',
-      activityLogs: [
-        {
-          action: 'Tạo tài khoản nhân viên',
-          date: new Intl.DateTimeFormat('vi-VN', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-          })
-            .format(new Date())
-            .replace(',', ''),
-          status: 'Thành công',
-        },
-      ],
-    };
-    setStaffMembers((current) => [staff, ...current]);
-    resetFilters();
-    setPage(1);
-    setAddModalOpen(false);
-    notify(`Đã tạo tài khoản nhân viên ${staff.name} thành công.`, 'success');
+  const runAction = async (action) => {
+    setBusy(true);
+    try {
+      await action();
+      reload();
+      return true;
+    } catch (error) {
+      notify(getErrorMessage(error), 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const saveStaff = (updatedStaff) => {
-    setStaffMembers((current) =>
-      current.map((staff) => (staff.id === updatedStaff.id ? updatedStaff : staff)),
-    );
-    setEditingStaffId(null);
-    notify(`Đã cập nhật tài khoản ${updatedStaff.name} thành công.`, 'success');
-  };
+  const addStaff = (form) =>
+    runAction(async () => {
+      const { user, credentials } = await createUser({
+        Role: ROLE_VALUES[form.role],
+        ...toProfilePayload(form),
+      });
+      setAddModalOpen(false);
+      setSearch('');
+      setDebouncedSearch('');
+      setRoleFilter(ALL);
+      setStatusFilter(ALL);
+      // Danh sách xếp theo mã tăng dần nên nhân viên mới nằm ở trang cuối (currentPage tự kẹp lại)
+      setPage(Number.MAX_SAFE_INTEGER);
+      notify(
+        credentials?.emailSent
+          ? `Đã tạo tài khoản ${user.FullName} và gửi thông tin đăng nhập tới ${user.Email}.`
+          : `Đã tạo tài khoản nhân viên ${user.FullName} thành công.`,
+      );
+      if (credentials?.temporaryPassword) {
+        setIssuedCredentials({ name: user.FullName, credentials });
+      }
+    });
 
-  const toggleStaffStatus = () => {
-    if (!lockingStaff) return;
-    const wasActive = lockingStaff.status === 'Đang hoạt động';
-    const status = wasActive ? 'Ngừng hoạt động' : 'Đang hoạt động';
-    setStaffMembers((current) =>
-      current.map((staff) =>
-        staff.id === lockingStaff.id ? { ...staff, status } : staff,
-      ),
-    );
-    setLockingStaffId(null);
-    notify(
-      `Đã ${wasActive ? 'khóa' : 'mở khóa'} tài khoản của ${lockingStaff.name} thành công.`,
-      'success',
-    );
-  };
+  const saveStaff = (updatedStaff) =>
+    runAction(async () => {
+      const user = await updateUser(updatedStaff.id, {
+        ...toProfilePayload(updatedStaff),
+        Role: ROLE_VALUES[updatedStaff.role],
+        Status: STATUS_VALUES[updatedStaff.status],
+      });
+      setEditingStaff(null);
+      notify(`Đã cập nhật tài khoản ${user.FullName} thành công.`);
+      // Sửa hồ sơ của chính mình thì cập nhật lại tên hiển thị trên thanh điều hướng
+      if (isSelf(updatedStaff)) fetchCurrentUser().catch(() => {});
+    });
+
+  const toggleStaffStatus = () =>
+    runAction(async () => {
+      if (!lockingStaff) return;
+      const wasActive = lockingStaff.status === 'Đang hoạt động';
+      await (wasActive ? lockUser : unlockUser)(lockingStaff.id);
+      setLockingStaff(null);
+      notify(
+        `Đã ${wasActive ? 'khóa' : 'mở khóa'} tài khoản của ${lockingStaff.name} thành công.`,
+      );
+    });
+
+  const confirmAction = () =>
+    runAction(async () => {
+      const { type, staff } = confirm;
+      if (type === 'reset') {
+        const { credentials } = await resetUserPassword(staff.id);
+        notify(
+          credentials?.emailSent
+            ? `Đã gửi mật khẩu mới và link cài đặt mật khẩu đến ${staff.email} thành công.`
+            : `Đã cấp lại mật khẩu cho ${staff.name}.`,
+        );
+        if (credentials?.temporaryPassword) {
+          setIssuedCredentials({ name: staff.name, credentials });
+        }
+      } else {
+        await deleteUser(staff.id);
+        setSelectedStaffId(null);
+        notify(`Đã xóa tài khoản của ${staff.name}.`);
+      }
+      setConfirm(null);
+    });
 
   const exportCsv = () => {
     const rows = [
       [
         'Họ và tên',
+        'Tên đăng nhập',
         'Số điện thoại',
         'Email công việc',
         'CCCD / Hộ chiếu',
@@ -243,8 +263,9 @@ function StaffPage() {
         'Trạng thái',
         'Ghi chú hồ sơ',
       ],
-      ...filteredStaff.map((staff) => [
+      ...staffMembers.map((staff) => [
         staff.name,
+        staff.username,
         staff.phone,
         staff.email,
         staff.identification,
@@ -256,7 +277,7 @@ function StaffPage() {
     ];
     const csv = `\uFEFF${rows
       .map((row) =>
-        row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+        row.map((cell) => `"${String(cell ?? '').replaceAll('"', '""')}"`).join(','),
       )
       .join('\n')}`;
     const url = URL.createObjectURL(
@@ -272,11 +293,11 @@ function StaffPage() {
   const showDetail = (staff) => setSelectedStaffId(staff.id);
   const openEdit = (event, staff) => {
     event.stopPropagation();
-    setEditingStaffId(staff.id);
+    setEditingStaff(staff);
   };
   const openLock = (event, staff) => {
     event?.stopPropagation();
-    setLockingStaffId(staff.id);
+    setLockingStaff(staff);
   };
 
   return (
@@ -285,28 +306,27 @@ function StaffPage() {
         aria-label="Thống kê nhân sự"
         className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {summaryCardStyles.map(({ title, color, detail }, index) => {
-          const value = summary[index];
-          const count = value;
-          const supportingText =
-            index === 1 && summary[0]
-              ? `${Math.round((value / summary[0]) * 100)}% ${detail}`
-              : detail;
+        {summaryCards.map((card, index) => {
+          const value = summaryValues[index];
+          const note =
+            index === 1 && total
+              ? `${Math.round((value / total) * 100)}% ${card.note}`
+              : card.note;
 
           return (
             <article
-              key={title}
-              className="flex min-h-[136px] flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-[17px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
+              key={card.title}
+              className="flex min-h-34 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
             >
-              <h2 className="text-sm font-bold" style={{ color }}>
-                {title}
+              <h2 className="text-sm font-bold" style={{ color: card.color }}>
+                {card.title}
               </h2>
               <div className="pt-2">
-                <p className="flex items-baseline gap-2 text-xl font-bold" style={{ color }}>
-                  {count}
+                <p className="flex items-baseline gap-2 text-xl font-bold" style={{ color: card.color }}>
+                  {String(value).padStart(2, '0')}
                   <span className="text-xs font-normal text-[#526575]">nhân viên</span>
                 </p>
-                <p className="mt-2 text-xs text-[#526575]">{supportingText}</p>
+                <p className="mt-2 text-xs text-[#526575]">{note}</p>
               </div>
             </article>
           );
@@ -315,10 +335,10 @@ function StaffPage() {
 
       <section
         aria-label="Tìm kiếm và lọc nhân viên"
-        className="grid w-full min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-[17px] xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
+        className="grid w-full min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-4.25 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
       >
         <div className="flex min-w-0 flex-col gap-2">
-          <label className="flex h-10 w-full min-w-0 items-center gap-3 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 sm:max-w-[423px]">
+          <label className="flex h-10 w-full min-w-0 items-center gap-3 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 sm:max-w-105.75">
             <FiSearch
               aria-hidden="true"
               className="h-3.5 w-3.5 shrink-0 text-[#526575]"
@@ -337,7 +357,7 @@ function StaffPage() {
           </label>
 
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-[176px]">
+            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-44">
               <select
                 aria-label="Lọc theo vai trò"
                 value={roleFilter}
@@ -347,7 +367,7 @@ function StaffPage() {
                 }}
                 className="h-full min-w-0 flex-1 appearance-none rounded-lg bg-transparent text-sm text-[#526575] outline-none"
               >
-                <option value="Tất cả">Vai trò: Tất cả</option>
+                <option value={ALL}>Vai trò: Tất cả</option>
                 <option>Quản trị viên</option>
                 <option>Lễ tân</option>
               </select>
@@ -356,7 +376,7 @@ function StaffPage() {
                 className="h-4 w-4 shrink-0 rotate-90 text-[#526575]"
               />
             </label>
-            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-[176px]">
+            <label className="flex h-10 w-full items-center rounded-lg border border-[#DCECF8] bg-white px-3 sm:w-44">
               <select
                 aria-label="Lọc theo trạng thái"
                 value={statusFilter}
@@ -366,9 +386,10 @@ function StaffPage() {
                 }}
                 className="h-full min-w-0 flex-1 appearance-none rounded-lg bg-transparent text-sm text-[#526575] outline-none"
               >
-                <option value="Tất cả">Trạng thái: Tất cả</option>
+                <option value={ALL}>Trạng thái: Tất cả</option>
                 <option>Đang hoạt động</option>
                 <option>Ngừng hoạt động</option>
+                <option>Bị khóa</option>
               </select>
               <FiChevronRight
                 aria-hidden="true"
@@ -381,7 +402,10 @@ function StaffPage() {
               onClick={resetFilters}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#DCECF8] bg-white text-[#526575] transition-colors hover:bg-[#F7FBFF]"
             >
-              <FiRefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
+              <FiRefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`}
+              />
             </button>
           </div>
         </div>
@@ -390,7 +414,8 @@ function StaffPage() {
           <button
             type="button"
             onClick={exportCsv}
-            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#E8F5FF]"
+            disabled={!staffMembers.length}
+            className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#E8F5FF] disabled:opacity-50"
           >
             <FiDownload aria-hidden="true" className="h-4 w-4" />
             Xuất Excel
@@ -411,14 +436,14 @@ function StaffPage() {
           <div className="flex items-center gap-3">
             <h2 className="text-lg font-bold text-[#075A9C]">Danh sách nhân viên</h2>
             <span className="rounded-md bg-[#E8F5FF] px-2 py-1 text-[10px] font-semibold text-[#0D8BEA]">
-              {filteredStaff.length} kết quả
+              {staffMembers.length} kết quả
             </span>
           </div>
           <p className="text-xs text-[#526575]">Sắp xếp: Thứ tự tăng dần</p>
         </div>
 
         <div className="w-full overflow-x-auto">
-          <table className="w-full min-w-[900px] table-fixed border-collapse text-sm">
+          <table className="w-full min-w-225 table-fixed border-collapse text-sm">
             <colgroup>
               <col style={{ width: '5.3%' }} />
               <col style={{ width: '16.9%' }} />
@@ -443,6 +468,7 @@ function StaffPage() {
               {visibleStaff.map((staff, index) => {
                 const isSelected = staff.id === selectedStaffId;
                 const isActive = staff.status === 'Đang hoạt động';
+                const self = isSelf(staff);
                 return (
                   <tr
                     key={staff.id}
@@ -463,12 +489,15 @@ function StaffPage() {
                     <td className="px-2 text-center">
                       {(currentPage - 1) * pageSize + index + 1}
                     </td>
-                    <td className="truncate px-2 text-left">{staff.name}</td>
-                    <td className="whitespace-nowrap px-2 text-center">{staff.phone}</td>
-                    <td className="truncate px-2 text-left">{staff.email}</td>
+                    <td className="truncate px-2 text-left">
+                      <span>{staff.name}</span>
+                      {self && <span className="ml-1 text-sm text-[#0D8BEA]">(bạn)</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-2 text-center">{staff.phone || '—'}</td>
+                    <td className="truncate px-2 text-left">{staff.email || '—'}</td>
                     <td className="px-2 text-center">
                       <span
-                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full border px-[10px] py-[2px] text-sm ${
+                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-semibold ${
                           staff.role === 'Quản trị viên'
                             ? 'border-[#075A9C] bg-[#075A9C] text-white'
                             : 'border-[#0D8BEA] bg-white text-[#0D8BEA]'
@@ -478,13 +507,7 @@ function StaffPage() {
                       </span>
                     </td>
                     <td className="px-2 text-center">
-                      <span
-                        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-[10px] py-[2px] text-sm text-white ${
-                          isActive ? 'bg-[#2E8B57]' : 'bg-[#526575]'
-                        }`}
-                      >
-                        {staff.status}
-                      </span>
+                      <CustomerStatusBadge status={staff.status} />
                     </td>
                     <td className="px-2">
                       <div className="flex items-center justify-center gap-2">
@@ -509,9 +532,11 @@ function StaffPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={self}
+                          title={self ? 'Không thể tự khóa tài khoản của chính mình' : undefined}
                           aria-label={`${isActive ? 'Khóa' : 'Mở khóa'} tài khoản ${staff.name}`}
                           onClick={(event) => openLock(event, staff)}
-                          className={`flex h-7 w-7 items-center justify-center rounded hover:bg-[#F7FBFF] ${
+                          className={`flex h-7 w-7 items-center justify-center rounded hover:bg-[#F7FBFF] disabled:cursor-not-allowed disabled:opacity-30 ${
                             isActive ? 'text-[#D9534F]' : 'text-[#2E8B57]'
                           }`}
                         >
@@ -529,7 +554,22 @@ function StaffPage() {
               {!visibleStaff.length && (
                 <tr>
                   <td colSpan="7" className="h-20 text-center text-sm text-[#526575]">
-                    Không tìm thấy nhân viên phù hợp.
+                    {loading ? (
+                      'Đang tải danh sách nhân viên...'
+                    ) : loadError ? (
+                      <span className="inline-flex flex-wrap items-center justify-center gap-2 text-[#D9534F]">
+                        {loadError}
+                        <button
+                          type="button"
+                          onClick={reload}
+                          className="font-semibold text-[#0D8BEA] hover:underline"
+                        >
+                          Thử lại
+                        </button>
+                      </span>
+                    ) : (
+                      'Không tìm thấy nhân viên phù hợp.'
+                    )}
                   </td>
                 </tr>
               )}
@@ -543,7 +583,7 @@ function StaffPage() {
               type="button"
               aria-label="Trang trước"
               disabled={currentPage === 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onClick={() => setPage(Math.max(1, currentPage - 1))}
               className="flex h-7 w-7 items-center justify-center rounded disabled:cursor-not-allowed"
             >
               <FiChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
@@ -569,14 +609,14 @@ function StaffPage() {
               type="button"
               aria-label="Trang sau"
               disabled={currentPage === pageCount}
-              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+              onClick={() => setPage(Math.min(pageCount, currentPage + 1))}
               className="flex h-7 w-7 items-center justify-center rounded disabled:cursor-not-allowed"
             >
               <FiChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           </nav>
           <p>
-            Hiển thị {rangeStart}-{rangeEnd} trên tổng {filteredStaff.length} nhân viên
+            Hiển thị {rangeStart}-{rangeEnd} trên tổng {staffMembers.length} nhân viên
           </p>
         </footer>
       </section>
@@ -586,25 +626,63 @@ function StaffPage() {
       )}
       {editingStaff && (
         <EditStaffModal
+          key={editingStaff.id}
           staff={editingStaff}
-          onClose={() => setEditingStaffId(null)}
+          isSelf={isSelf(editingStaff)}
+          onClose={() => setEditingStaff(null)}
           onSave={saveStaff}
         />
       )}
       {selectedStaff && (
         <StaffDetailDrawer
           staff={selectedStaff}
+          loadingDetail={!detailData}
+          isSelf={isSelf(selectedStaff)}
+          canDelete
+          busy={busy}
+          nestedModalOpen={Boolean(lockingStaff || confirm || issuedCredentials)}
           onClose={() => setSelectedStaffId(null)}
-          onToggleStatus={(staff) => setLockingStaffId(staff.id)}
-          onToast={notify}
-          lockModalOpen={Boolean(lockingStaff)}
+          onToggleStatus={setLockingStaff}
+          onResetPassword={(staff) => setConfirm({ type: 'reset', staff })}
+          onDelete={(staff) => setConfirm({ type: 'delete', staff })}
         />
       )}
       {lockingStaff && (
         <LockStaffModal
           staff={lockingStaff}
-          onClose={() => setLockingStaffId(null)}
+          busy={busy}
+          onClose={() => setLockingStaff(null)}
           onConfirm={toggleStaffStatus}
+        />
+      )}
+      {confirm && (
+        <ConfirmDialog
+          title={confirm.type === 'reset' ? 'Cấp lại mật khẩu?' : 'Xóa tài khoản?'}
+          confirmLabel={confirm.type === 'reset' ? 'Cấp lại' : 'Xóa'}
+          tone={confirm.type === 'reset' ? 'primary' : 'danger'}
+          busy={busy}
+          onClose={() => setConfirm(null)}
+          onConfirm={confirmAction}
+        >
+          {confirm.type === 'reset' ? (
+            <>
+              Hệ thống sẽ tạo mật khẩu tạm mới cho{' '}
+              <strong className="font-bold">{confirm.staff.name}</strong>, gửi kèm link cài
+              đặt mật khẩu tới {confirm.staff.email} và đăng xuất mọi phiên hiện tại.
+            </>
+          ) : (
+            <>
+              Tài khoản <strong className="font-bold">{confirm.staff.name}</strong> sẽ bị xóa
+              vĩnh viễn. Nhân viên đã lập đặt phòng/hóa đơn thì chỉ có thể khóa, không thể xóa.
+            </>
+          )}
+        </ConfirmDialog>
+      )}
+      {issuedCredentials && (
+        <CredentialsModal
+          name={issuedCredentials.name}
+          credentials={issuedCredentials.credentials}
+          onClose={() => setIssuedCredentials(null)}
         />
       )}
       <ToastNotification message={toast.message} type={toast.type} />
