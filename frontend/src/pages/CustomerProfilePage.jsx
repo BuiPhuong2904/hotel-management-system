@@ -6,6 +6,7 @@ import ToastNotification from '../components/ToastNotification';
 import { fetchCurrentUser, logout as logoutSession } from '../services/authService';
 import { changeMyPassword, updateMyProfile } from '../services/userService';
 import { getCustomerUser } from '../utils/auth';
+import { useLanguage } from '../context/useLanguage';
 
 const emptyProfile = {
   FullName: '',
@@ -17,6 +18,7 @@ const emptyProfile = {
 const getByteLength = (value) => new TextEncoder().encode(value).length;
 
 function CustomerProfilePage() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [customer, setCustomer] = useState(getCustomerUser);
   const [profile, setProfile] = useState(emptyProfile);
@@ -87,15 +89,15 @@ function CustomerProfilePage() {
     const normalizedPhone = phone.replace(/[\s.\-()]/g, '');
 
     if (!fullName || fullName.length > 100) {
-      setToast({ message: 'Họ tên bắt buộc và tối đa 100 ký tự.', type: 'error' });
+      setToast({ message: t('Họ tên bắt buộc và tối đa 100 ký tự.'), type: 'error' });
       return;
     }
     if (!/^\+?\d{9,15}$/.test(normalizedPhone)) {
-      setToast({ message: 'Số điện thoại cần có từ 9 đến 15 chữ số.', type: 'error' });
+      setToast({ message: t('Số điện thoại cần có từ 9 đến 15 chữ số.'), type: 'error' });
       return;
     }
     if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 100)) {
-      setToast({ message: 'Email không hợp lệ hoặc vượt quá 100 ký tự.', type: 'error' });
+      setToast({ message: t('Email không hợp lệ hoặc vượt quá 100 ký tự.'), type: 'error' });
       return;
     }
 
@@ -113,10 +115,10 @@ function CustomerProfilePage() {
         Email: updated.Email || '',
         Username: updated.Username || '',
       });
-      setToast({ message: 'Đã cập nhật thông tin cá nhân.', type: 'success' });
+      setToast({ message: t('Đã cập nhật thông tin cá nhân.'), type: 'success' });
     } catch (error) {
       setToast({
-        message: error.response?.data?.message || error.message || 'Không thể cập nhật thông tin.',
+        message: error.response?.data?.message || error.message || t('Không thể cập nhật thông tin.'),
         type: 'error',
       });
     } finally {
@@ -127,15 +129,15 @@ function CustomerProfilePage() {
   const handlePasswordSubmit = async (event) => {
     event.preventDefault();
     if (!password.CurrentPassword) {
-      setToast({ message: 'Vui lòng nhập mật khẩu hiện tại.', type: 'error' });
+      setToast({ message: t('Vui lòng nhập mật khẩu hiện tại.'), type: 'error' });
       return;
     }
     if (password.NewPassword.length < 8 || getByteLength(password.NewPassword) > 72) {
-      setToast({ message: 'Mật khẩu mới cần từ 8 ký tự và tối đa 72 byte.', type: 'error' });
+      setToast({ message: t('Mật khẩu mới cần từ 8 ký tự và tối đa 72 byte.'), type: 'error' });
       return;
     }
     if (password.NewPassword !== password.ConfirmPassword) {
-      setToast({ message: 'Mật khẩu xác nhận không khớp.', type: 'error' });
+      setToast({ message: t('Mật khẩu xác nhận không khớp.'), type: 'error' });
       return;
     }
 
@@ -146,10 +148,10 @@ function CustomerProfilePage() {
         NewPassword: password.NewPassword,
       });
       setPassword({ CurrentPassword: '', NewPassword: '', ConfirmPassword: '' });
-      setToast({ message: message || 'Đã đổi mật khẩu.', type: 'success' });
+      setToast({ message: message || t('Đã đổi mật khẩu.'), type: 'success' });
     } catch (error) {
       setToast({
-        message: error.response?.data?.message || error.message || 'Không thể đổi mật khẩu.',
+        message: error.response?.data?.message || error.message || t('Không thể đổi mật khẩu.'),
         type: 'error',
       });
     } finally {
@@ -164,22 +166,22 @@ function CustomerProfilePage() {
       <CustomerNavbar customer={customer} onLogout={logout} />
       <main className="mx-auto w-full max-w-360 px-5 py-6 sm:px-8">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-[#526575]">
-          <Link to="/" className="hover:text-[#0D8BEA]">Trang chủ</Link>
+          <Link to="/" className="hover:text-[#0D8BEA]">{t('Trang chủ')}</Link>
           <span aria-hidden="true">›</span>
-          <span className="text-[#075A9C]">Thông tin tài khoản</span>
+          <span className="text-[#075A9C]">{t('Thông tin tài khoản')}</span>
         </nav>
-        <h1 className="mt-2 text-[32px] font-bold leading-normal text-[#075A9C]">Thông tin tài khoản</h1>
+        <h1 className="mt-2 text-[32px] font-bold leading-normal text-[#075A9C]">{t('Thông tin tài khoản')}</h1>
         <p className="mt-1 text-base text-[#526575]">
-          Quản lý thông tin liên hệ và bảo mật tài khoản Grand Hotel của bạn.
+          {t('Quản lý thông tin liên hệ và bảo mật tài khoản Grand Hotel của bạn.')}
         </p>
 
         {loading ? (
           <section role="status" className="mt-6 rounded-xl border border-[#DCECF8] bg-white p-8 text-center text-sm">
-            Đang tải thông tin tài khoản...
+            {t('Đang tải thông tin tài khoản...')}
           </section>
         ) : loadError ? (
           <section role="alert" className="mt-6 rounded-xl border border-[#DCECF8] bg-white p-8 text-center">
-            <p className="text-sm text-[#D9534F]">{loadError}</p>
+            <p className="text-sm text-[#D9534F]">{t(loadError)}</p>
             <button
               type="button"
               onClick={() => {
@@ -189,7 +191,7 @@ function CustomerProfilePage() {
               }}
               className="mt-4 min-h-10 rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white"
             >
-              Thử tải lại
+              {t('Thử tải lại')}
             </button>
           </section>
         ) : (
@@ -200,13 +202,13 @@ function CustomerProfilePage() {
                   <FiUser aria-hidden="true" className="size-5" />
                 </span>
                 <div>
-                  <h2 id="profile-heading" className="text-xl font-bold text-[#075A9C]">Thông tin cá nhân</h2>
-                  <p className="mt-0.5 text-sm text-[#526575]">Thông tin liên hệ trên hồ sơ khách hàng.</p>
+                  <h2 id="profile-heading" className="text-xl font-bold text-[#075A9C]">{t('Thông tin cá nhân')}</h2>
+                  <p className="mt-0.5 text-sm text-[#526575]">{t('Thông tin liên hệ trên hồ sơ khách hàng.')}</p>
                 </div>
               </div>
               <form className="mt-6 space-y-4" onSubmit={handleProfileSubmit}>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Họ tên
+                  {t('Họ tên')}
                   <input
                     autoComplete="name"
                     required
@@ -218,7 +220,7 @@ function CustomerProfilePage() {
                   />
                 </label>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Số điện thoại
+                  {t('Số điện thoại')}
                   <input
                     autoComplete="tel"
                     required
@@ -230,7 +232,7 @@ function CustomerProfilePage() {
                   />
                 </label>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Email
+                  {t('Email')}
                   <input
                     autoComplete="email"
                     type="email"
@@ -242,7 +244,7 @@ function CustomerProfilePage() {
                   />
                 </label>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Tên đăng nhập
+                  {t('Tên đăng nhập')}
                   <input
                     readOnly
                     value={profile.Username}
@@ -255,7 +257,7 @@ function CustomerProfilePage() {
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white transition hover:bg-[#075A9C] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <FiSave aria-hidden="true" />
-                  {savingProfile ? 'Đang lưu...' : 'Lưu thông tin'}
+                  {savingProfile ? t('Đang lưu...') : t('Lưu thông tin')}
                 </button>
               </form>
             </section>
@@ -266,13 +268,13 @@ function CustomerProfilePage() {
                   <FiLock aria-hidden="true" className="size-5" />
                 </span>
                 <div>
-                  <h2 id="password-heading" className="text-xl font-bold text-[#075A9C]">Đổi mật khẩu</h2>
-                  <p className="mt-0.5 text-sm text-[#526575]">Dùng mật khẩu hiện tại để xác nhận thay đổi.</p>
+                  <h2 id="password-heading" className="text-xl font-bold text-[#075A9C]">{t('Đổi mật khẩu')}</h2>
+                  <p className="mt-0.5 text-sm text-[#526575]">{t('Dùng mật khẩu hiện tại để xác nhận thay đổi.')}</p>
                 </div>
               </div>
               <form className="mt-6 space-y-4" onSubmit={handlePasswordSubmit}>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Mật khẩu hiện tại
+                  {t('Mật khẩu hiện tại')}
                   <input
                     autoComplete="current-password"
                     required
@@ -283,7 +285,7 @@ function CustomerProfilePage() {
                   />
                 </label>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Mật khẩu mới
+                  {t('Mật khẩu mới')}
                   <input
                     autoComplete="new-password"
                     required
@@ -295,7 +297,7 @@ function CustomerProfilePage() {
                   />
                 </label>
                 <label className="block text-sm font-semibold text-[#526575]">
-                  Xác nhận mật khẩu mới
+                  {t('Xác nhận mật khẩu mới')}
                   <input
                     autoComplete="new-password"
                     required
@@ -306,14 +308,14 @@ function CustomerProfilePage() {
                     className={inputClassName}
                   />
                 </label>
-                <p className="text-xs text-[#526575]">Mật khẩu cần tối thiểu 8 ký tự.</p>
+                <p className="text-xs text-[#526575]">{t('Mật khẩu cần tối thiểu 8 ký tự.')}</p>
                 <button
                   type="submit"
                   disabled={savingProfile || changingPassword}
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#0D8BEA] bg-white px-5 text-sm font-bold text-[#075A9C] transition hover:bg-[#E8F5FF] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <FiLock aria-hidden="true" />
-                  {changingPassword ? 'Đang đổi mật khẩu...' : 'Cập nhật mật khẩu'}
+                  {changingPassword ? t('Đang đổi mật khẩu...') : t('Cập nhật mật khẩu')}
                 </button>
               </form>
             </section>

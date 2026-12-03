@@ -23,11 +23,13 @@ import BookingSuccessPage from './pages/BookingSuccessPage';
 import MyBookingsPage from './pages/MyBookingsPage';
 import CustomerProfilePage from './pages/CustomerProfilePage';
 import { ROLES, STAFF_ROLES } from './utils/auth';
+import { LanguageProvider } from './context/LanguageContext';
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <LanguageProvider>
+      <BrowserRouter>
+        <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -65,8 +67,9 @@ function App() {
             </Route>
           </Route>
         </Route>
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </LanguageProvider>
   );
 }
 

@@ -18,6 +18,7 @@ import {
   FiSearch,
   FiShield,
   FiStar,
+  FiUser,
   FiWifi,
   FiX,
 } from 'react-icons/fi';
@@ -32,6 +33,8 @@ import {
   parseUiDate,
 } from '../services/customerPortalService';
 import { getCustomerUser } from '../utils/auth';
+import LanguageToggle from '../components/LanguageToggle';
+import { useLanguage } from '../context/useLanguage';
 
 const createDate = (year, month, day) => new Date(year, month - 1, day);
 
@@ -136,6 +139,7 @@ function DatePickerPopover({
   onMonthChange,
   onSelect,
 }) {
+  const { lang, t } = useLanguage();
   const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
   const daysInMonth = new Date(
     month.getFullYear(),
@@ -147,25 +151,27 @@ function DatePickerPopover({
     const day = index - leadingDays + 1;
     return day > 0 && day <= daysInMonth ? day : null;
   });
-  const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  const weekDays = lang === 'vi'
+    ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+    : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   return (
     <div className="absolute left-0 top-full z-30 mt-2 w-72 rounded-xl border border-[#DCECF8] bg-white p-3 shadow-xl">
       <div className="mb-3 flex items-center justify-between">
         <button
           type="button"
-          aria-label="Tháng trước"
+          aria-label={t('Tháng trước')}
           onClick={() => onMonthChange(-1)}
           className="flex h-8 w-8 items-center justify-center rounded-full text-[#075A9C] hover:bg-[#E8F5FF]"
         >
           <FiChevronLeft aria-hidden="true" className="h-4 w-4" />
         </button>
         <p className="text-sm font-bold text-[#075A9C]">
-          Tháng {month.getMonth() + 1}, {month.getFullYear()}
+          {lang === 'vi' ? 'Tháng' : 'Month'} {month.getMonth() + 1}, {month.getFullYear()}
         </p>
         <button
           type="button"
-          aria-label="Tháng sau"
+          aria-label={t('Tháng sau')}
           onClick={() => onMonthChange(1)}
           className="flex h-8 w-8 items-center justify-center rounded-full text-[#075A9C] hover:bg-[#E8F5FF]"
         >
@@ -272,6 +278,7 @@ const getChatReply = (question) => {
 };
 
 function CustomerHomePage() {
+  const { t } = useLanguage();
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
   const [customer, setCustomer] = useState(getCustomerUser);
@@ -401,7 +408,7 @@ function CustomerHomePage() {
   const navigateToRooms = (roomType) => {
     if (!(checkIn instanceof Date) || !(checkOut instanceof Date) || checkOut <= checkIn) {
       setToast({
-        message: 'Ngày trả phòng phải sau ngày nhận phòng. Vui lòng chọn lại.',
+        message: t('Ngày trả phòng phải sau ngày nhận phòng. Vui lòng chọn lại.'),
         type: 'error',
       });
       return;
@@ -484,7 +491,7 @@ function CustomerHomePage() {
   };
 
   const customerName = customer?.FullName || customer?.fullName || customer?.name
-    || customer?.Username || customer?.username || 'Khách hàng';
+    || customer?.Username || customer?.username || t('Khách hàng');
   const customerInitials = customerName
     .trim()
     .split(/\s+/)
@@ -496,18 +503,18 @@ function CustomerHomePage() {
   return (
     <div className="min-h-screen w-full bg-[#F7FBFF] text-[#526575]">
       <header className="sticky top-0 z-40 h-20 border-b border-[#DCECF8] bg-white/95 shadow-[0_2px_5px_rgba(7,90,156,0.04)] backdrop-blur-xl">
-        <div className="mx-auto flex h-full w-full items-center justify-between px-4 sm:px-8">
+        <div className="mx-auto flex h-full w-full items-center justify-between px-2 sm:px-8">
           <Link
             to="/"
-            className="flex shrink-0 items-center gap-2 text-[#075A9C]"
-            aria-label="Grand Hotel - Trang chủ"
+            className="flex shrink-0 items-center gap-1 text-[#075A9C] sm:gap-2"
+            aria-label={t('Grand Hotel - Trang chủ')}
           >
             <FaHotel aria-hidden="true" className="h-5.5 w-5.5" />
-            <span className="text-xl font-bold">Grand Hotel</span>
+            <span className="text-lg font-bold sm:text-xl">Grand Hotel</span>
           </Link>
 
           <nav
-            aria-label="Điều hướng chính"
+            aria-label={t('Điều hướng chính')}
             className="hidden items-center gap-8 lg:flex"
           >
             {navigation.map(({ label, target, active }) => (
@@ -521,12 +528,13 @@ function CustomerHomePage() {
                     : 'font-semibold text-[#526575]'
                 }`}
               >
-                {label}
+                {t(label)}
               </a>
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-4">
+            <LanguageToggle />
             {customer ? (
               <div className="relative" ref={accountRef}>
                 <button
@@ -553,7 +561,7 @@ function CustomerHomePage() {
                       onClick={() => setAccountMenuOpen(false)}
                       className="block rounded-lg px-3 py-2 text-sm font-semibold text-[#526575] hover:bg-[#F7FBFF]"
                     >
-                      Lịch sử đặt phòng
+                      {t('Lịch sử đặt phòng')}
                     </Link>
                     <button
                       type="button"
@@ -562,7 +570,7 @@ function CustomerHomePage() {
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[#526575] hover:bg-[#F7FBFF]"
                     >
                       <FiLogOut aria-hidden="true" className="h-4 w-4" />
-                      Đăng xuất
+                      {t('Đăng xuất')}
                     </button>
                   </div>
                 )}
@@ -570,17 +578,19 @@ function CustomerHomePage() {
             ) : (
               <Link
                 to="/login"
-                className="inline-flex h-10 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm font-bold text-[#526575] sm:px-4"
+                aria-label={t('Đăng nhập')}
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-2 text-sm font-bold text-[#526575] sm:h-10 sm:px-4"
               >
-                Đăng nhập
+                <FiUser aria-hidden="true" className="h-4 w-4 sm:hidden" />
+                <span className="hidden sm:inline">{t('Đăng nhập')}</span>
               </Link>
             )}
             <button
               type="button"
               onClick={() => scrollTo('booking-search')}
-              className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-[#0D8BEA] px-3 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:px-5"
+              className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-[#0D8BEA] px-2 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:px-5"
             >
-              Đặt phòng
+              {t('Đặt phòng')}
             </button>
           </div>
         </div>
@@ -597,11 +607,10 @@ function CustomerHomePage() {
         >
           <div className="flex w-full max-w-5xl flex-col items-center">
             <h1 className="mb-4 max-w-4xl text-4xl font-extrabold leading-tight drop-shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:text-5xl">
-              Bắt đầu kỳ nghỉ trọn vẹn của bạn
+              {t('Bắt đầu kỳ nghỉ trọn vẹn của bạn')}
             </h1>
             <p className="mb-8 max-w-2xl text-base font-bold leading-normal sm:text-lg">
-              Khám phá không gian nghỉ dưỡng tiện nghi, dịch vụ tận tâm và những
-              trải nghiệm đáng nhớ được chuẩn bị chu đáo tại Grand Hotel.
+              {t('Khám phá không gian nghỉ dưỡng tiện nghi, dịch vụ tận tâm và những trải nghiệm đáng nhớ được chuẩn bị chu đáo tại Grand Hotel.')}
             </p>
             <div className="flex flex-col items-center gap-4 sm:flex-row">
               <button
@@ -610,14 +619,14 @@ function CustomerHomePage() {
                 className="inline-flex h-11.75 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0D8BEA] px-8 text-sm font-bold text-white shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1),0_4px_6px_-4px_rgba(0,0,0,0.1)]"
               >
                 <FiSearch aria-hidden="true" className="h-4 w-4" />
-                Khám phá phòng nghỉ
+                {t('Khám phá phòng nghỉ')}
               </button>
               <button
                 type="button"
                 onClick={() => scrollTo('about')}
                 className="inline-flex h-12.25 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/15 px-8.25 text-sm font-bold text-white backdrop-blur-md"
               >
-                Khám phá khách sạn
+                {t('Khám phá khách sạn')}
                 <FiArrowRight aria-hidden="true" className="h-4 w-4" />
               </button>
             </div>
@@ -634,18 +643,18 @@ function CustomerHomePage() {
             className="mb-6 flex items-center gap-2 text-xl font-bold text-[#075A9C]"
           >
             <FiCalendar aria-hidden="true" className="h-5 w-4.5" />
-            Lên kế hoạch đặt phòng
+            {t('Lên kế hoạch đặt phòng')}
           </h2>
           <form
             onSubmit={handleSearch}
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
             <div className="relative flex flex-col gap-1.5 text-sm font-bold text-[#526575]" ref={checkInRef}>
-              <label htmlFor="check-in-date">Ngày nhận phòng</label>
+              <label htmlFor="check-in-date">{t('Ngày nhận phòng')}</label>
               <div className="relative">
                 <input
                   id="check-in-date"
-                  aria-label="Ngày nhận phòng"
+                  aria-label={t('Ngày nhận phòng')}
                   type="text"
                   value={formatDateForUi(checkIn)}
                   readOnly
@@ -654,7 +663,7 @@ function CustomerHomePage() {
                 />
                 <button
                   type="button"
-                  aria-label="Mở lịch ngày nhận phòng"
+                  aria-label={t('Mở lịch ngày nhận phòng')}
                   aria-expanded={openCalendar === 'checkIn'}
                   onClick={() => openDatePicker('checkIn', checkIn)}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#526575]"
@@ -674,11 +683,11 @@ function CustomerHomePage() {
               )}
             </div>
             <div className="relative flex flex-col gap-1.5 text-sm font-bold text-[#526575]" ref={checkOutRef}>
-              <label htmlFor="check-out-date">Ngày trả phòng</label>
+              <label htmlFor="check-out-date">{t('Ngày trả phòng')}</label>
               <div className="relative">
                 <input
                   id="check-out-date"
-                  aria-label="Ngày trả phòng"
+                  aria-label={t('Ngày trả phòng')}
                   type="text"
                   value={formatDateForUi(checkOut)}
                   readOnly
@@ -687,7 +696,7 @@ function CustomerHomePage() {
                 />
                 <button
                   type="button"
-                  aria-label="Mở lịch ngày trả phòng"
+                  aria-label={t('Mở lịch ngày trả phòng')}
                   aria-expanded={openCalendar === 'checkOut'}
                   onClick={() => openDatePicker('checkOut', checkOut)}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#526575]"
@@ -709,17 +718,17 @@ function CustomerHomePage() {
             </div>
             <label className="flex flex-col gap-1.5 text-sm font-bold text-[#526575]">
               <span className="flex items-center gap-1.5">
-                Số khách
+                {t('Số khách')}
               </span>
               <select
-                aria-label="Số khách"
+                aria-label={t('Số khách')}
                 value={guests}
                 onChange={(event) => setGuests(event.target.value)}
                 className="h-12 w-full cursor-pointer appearance-none rounded-lg border border-[#DCECF8] bg-white px-4.25 text-sm font-normal text-[#526575] outline-none focus:border-[#0D8BEA]"
               >
                 {['1 khách', '2 khách', '3 khách', '4 khách'].map((guest) => (
                   <option key={guest} value={guest}>
-                    {guest}
+                    {t(guest)}
                   </option>
                 ))}
               </select>
@@ -729,7 +738,7 @@ function CustomerHomePage() {
               className="mt-auto inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-6 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
             >
               <FiSearch aria-hidden="true" className="h-3.75 w-3.75" />
-              Tìm phòng
+              {t('Tìm phòng')}
             </button>
           </form>
         </section>
@@ -741,16 +750,15 @@ function CustomerHomePage() {
         >
           <div className="mx-auto flex max-w-344 flex-col items-center gap-10">
             <div className="flex max-w-2xl flex-col items-center gap-2 text-center">
-              <p className="text-sm font-bold text-[#0D8BEA]">HẠNG PHÒNG</p>
+              <p className="text-sm font-bold text-[#0D8BEA]">{t('HẠNG PHÒNG')}</p>
               <h2
                 id="rooms-title"
                 className="text-[28px] font-bold leading-tight text-[#075A9C] sm:text-[32px]"
               >
-                Tìm phòng nghỉ phù hợp
+                {t('Tìm phòng nghỉ phù hợp')}
               </h2>
               <p className="text-base leading-normal text-[#526575]">
-                Lựa chọn không gian nghỉ ngơi lý tưởng được thiết kế tinh tế,
-                mang lại sự thoải mái và trải nghiệm lưu trú trọn vẹn.
+                {t('Lựa chọn không gian nghỉ ngơi lý tưởng được thiết kế tinh tế, mang lại sự thoải mái và trải nghiệm lưu trú trọn vẹn.')}
               </p>
             </div>
 
@@ -762,7 +770,7 @@ function CustomerHomePage() {
               )}
               {!roomTypes.length && !roomTypesError && (
                 <p role="status" className="col-span-full text-center text-sm text-[#526575]">
-                  Đang tải danh sách hạng phòng...
+                  {t('Đang tải danh sách hạng phòng...')}
                 </p>
               )}
               {roomTypes.map((room) => (
@@ -785,7 +793,7 @@ function CustomerHomePage() {
                             : 'bg-[#075A9C] text-white'
                       }`}
                     >
-                      {room.badge}
+                      {t(room.badge)}
                     </span>
                   </div>
                   <div className="flex min-h-0 flex-1 flex-col justify-between p-6">
@@ -794,7 +802,7 @@ function CustomerHomePage() {
                         {room.name}
                       </h3>
                       <p className="line-clamp-3 min-h-16.75 text-sm leading-normal text-[#526575]">
-                        {room.description}
+                        {t(room.description)}
                       </p>
                       <ul className="mt-2 flex flex-nowrap gap-2">
                         {room.features.map((feature, index) => (
@@ -809,18 +817,18 @@ function CustomerHomePage() {
                             ) : (
                               <FiAward aria-hidden="true" className="h-3 w-3" />
                             )}
-                            {feature}
+                            {t(feature)}
                           </li>
                         ))}
                       </ul>
                     </div>
                     <div className="flex items-end justify-between border-t border-[#DCECF8] pt-2.25">
                       <div>
-                        <p className="text-xs text-[#526575]">Giá từ</p>
+                        <p className="text-xs text-[#526575]">{t('Giá từ')}</p>
                         <p className="whitespace-nowrap text-xl font-bold text-[#0D8BEA]">
                           {room.price.toLocaleString('vi-VN')} VNĐ
                           <span className="ml-1 text-xs font-normal text-[#526575]">
-                            {' / đêm'}
+                            {t(' / đêm')}
                           </span>
                         </p>
                       </div>
@@ -829,7 +837,7 @@ function CustomerHomePage() {
                         onClick={() => setSelectedRoom(room)}
                         className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-lg bg-white text-sm font-bold text-[#0D8BEA] underline transition-colors hover:text-[#075A9C]"
                       >
-                        Xem chi tiết
+                        {t('Xem chi tiết')}
                         <FiArrowRight aria-hidden="true" className="h-4 w-4" />
                       </button>
                     </div>
@@ -848,17 +856,16 @@ function CustomerHomePage() {
           <div className="mx-auto flex max-w-344 flex-col items-center gap-10">
             <div className="flex max-w-2xl flex-col items-center gap-2 text-center">
               <p className="text-sm font-bold text-[#0D8BEA]">
-                TIỆN ÍCH VÀ DỊCH VỤ
+                {t('TIỆN ÍCH VÀ DỊCH VỤ')}
               </p>
               <h2
                 id="facilities-title"
                 className="text-[28px] font-bold leading-tight text-[#075A9C] sm:text-[32px]"
               >
-                Tiện nghi dành cho bạn
+                {t('Tiện nghi dành cho bạn')}
               </h2>
               <p className="text-base leading-normal text-[#526575]">
-                Dịch vụ lưu trú chu đáo được tuyển chọn nhằm mang đến kỳ nghỉ
-                nhẹ nhàng, thư thái và thuận tiện nhất.
+                {t('Dịch vụ lưu trú chu đáo được tuyển chọn nhằm mang đến kỳ nghỉ nhẹ nhàng, thư thái và thuận tiện nhất.')}
               </p>
             </div>
 
@@ -871,11 +878,9 @@ function CustomerHomePage() {
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#DCECF8] bg-[#E8F5FF] text-[#0D8BEA]">
                     <Icon aria-hidden="true" className="h-6 w-6" />
                   </span>
-                  <h3 className="mt-4 whitespace-nowrap text-lg font-bold text-[#075A9C]">
-                    {title}
-                  </h3>
+                  <h3 className="mt-4 whitespace-nowrap text-lg font-bold text-[#075A9C]">{t(title)}</h3>
                   <p className="mt-2 max-w-51.5 text-sm leading-normal text-[#526575]">
-                    {description}
+                    {t(description)}
                   </p>
                 </article>
               ))}
@@ -892,26 +897,22 @@ function CustomerHomePage() {
             <div className="overflow-hidden rounded-2xl border border-[#DCECF8] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.1)]">
               <img
                 src="/images/room-type-c.jpeg"
-                alt="Sảnh tiếp đón Grand Hotel"
+                alt={t('Sảnh tiếp đón Grand Hotel')}
                 className="h-100 w-full object-cover"
               />
             </div>
             <div>
               <p className="mb-1.5 text-sm font-bold text-[#0D8BEA]">
-                VỀ GRAND HOTEL
+                {t('VỀ GRAND HOTEL')}
               </p>
               <h2
                 id="about-title"
                 className="mb-4 text-[28px] font-bold leading-tight text-[#075A9C] sm:text-[32px]"
               >
-                Dịch vụ tận tâm, trải nghiệm thoải mái
+                {t('Dịch vụ tận tâm, trải nghiệm thoải mái')}
               </h2>
               <p className="mb-6 text-base leading-normal text-[#526575]">
-                Tại Grand Hotel, chúng tôi tin rằng trải nghiệm lưu trú tuyệt
-                vời bắt nguồn từ sự tỉ mỉ trong từng chi tiết. Từ không gian
-                phòng nghỉ thanh lịch đến quy trình đặt phòng trực tuyến thuận
-                tiện, mọi trải nghiệm đều hướng đến sự an tâm và hài lòng của
-                quý khách.
+                {t('Tại Grand Hotel, chúng tôi tin rằng trải nghiệm lưu trú tuyệt vời bắt nguồn từ sự tỉ mỉ trong từng chi tiết. Từ không gian phòng nghỉ thanh lịch đến quy trình đặt phòng trực tuyến thuận tiện, mọi trải nghiệm đều hướng đến sự an tâm và hài lòng của quý khách.')}
               </p>
               <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[
@@ -937,10 +938,10 @@ function CustomerHomePage() {
                   >
                     <h3 className="flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-[#0D8BEA]">
                       <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                      {title}
+                      {t(title)}
                     </h3>
                     <p className="text-sm leading-normal text-[#526575]">
-                      {description}
+                      {t(description)}
                     </p>
                   </article>
                 ))}
@@ -950,7 +951,7 @@ function CustomerHomePage() {
                 onClick={(event) => handleNavigation(event, 'rooms')}
                 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0D8BEA]"
               >
-                Tìm hiểu thêm về các hạng phòng
+                {t('Tìm hiểu thêm về các hạng phòng')}
                 <FiArrowRight aria-hidden="true" className="h-4 w-4" />
               </a>
             </div>
@@ -975,7 +976,7 @@ function CustomerHomePage() {
           >
             <button
               type="button"
-              aria-label="Đóng chi tiết hạng phòng"
+              aria-label={t('Đóng chi tiết hạng phòng')}
               onClick={() => setSelectedRoom(null)}
               className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#075A9C] shadow"
             >
@@ -988,7 +989,7 @@ function CustomerHomePage() {
             />
             <div className="p-6">
               <span className="rounded-full bg-[#E8F5FF] px-3 py-1 text-xs font-semibold text-[#075A9C]">
-                {selectedRoom.badge}
+                {t(selectedRoom.badge)}
               </span>
               <h2
                 id="room-detail-title"
@@ -997,7 +998,7 @@ function CustomerHomePage() {
                 {selectedRoom.name}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[#526575]">
-                {selectedRoom.description}
+                {t(selectedRoom.description)}
               </p>
               <ul className="mt-4 flex flex-wrap gap-2">
                 {selectedRoom.features.map((feature) => (
@@ -1005,27 +1006,27 @@ function CustomerHomePage() {
                     key={feature}
                     className="rounded-md border border-[#DCECF8] bg-[#E8F5FF] px-3 py-1.5 text-xs font-semibold text-[#075A9C]"
                   >
-                    {feature}
+                    {t(feature)}
                   </li>
                 ))}
               </ul>
               <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-3 text-center">
                 <div>
-                  <dt className="text-xs text-[#526575]">Khách tiêu chuẩn</dt>
+                  <dt className="text-xs text-[#526575]">{t('Khách tiêu chuẩn')}</dt>
                   <dd className="mt-1 text-sm font-bold text-[#075A9C]">
-                    {selectedRoom.standardGuests} khách
+                    {selectedRoom.standardGuests} {t('khách')}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#526575]">Sức chứa tối đa</dt>
+                  <dt className="text-xs text-[#526575]">{t('Sức chứa tối đa')}</dt>
                   <dd className="mt-1 text-sm font-bold text-[#075A9C]">
-                    {selectedRoom.maxGuests} khách
+                    {selectedRoom.maxGuests} {t('khách')}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#526575]">Tổng số phòng</dt>
+                  <dt className="text-xs text-[#526575]">{t('Tổng số phòng')}</dt>
                   <dd className="mt-1 text-sm font-bold text-[#075A9C]">
-                    {selectedRoom.roomCount} phòng
+                    {selectedRoom.roomCount} {t('phòng')}
                   </dd>
                 </div>
               </dl>
@@ -1037,14 +1038,14 @@ function CustomerHomePage() {
                 onClick={() => {
                   setSelectedRoom(null);
                   setToast({
-                    message: `Đang tìm phòng phù hợp với ${selectedRoom.name}.`,
+                    message: t('Đang tìm phòng phù hợp với {{name}}.', { name: selectedRoom.name }),
                     type: 'success',
                   });
                   navigateToRooms(selectedRoom.roomTypeId);
                 }}
                 className="mt-4 inline-flex h-11 cursor-pointer w-full items-center justify-center rounded-lg bg-[#0D8BEA] text-sm font-bold text-white"
               >
-                Tìm phòng này
+                {t('Tìm phòng này')}
               </button>
             </div>
           </section>
@@ -1061,33 +1062,32 @@ function CustomerHomePage() {
               <Link
                 to="/"
                 className="flex items-center gap-2 text-[#075A9C]"
-                aria-label="Grand Hotel - Trang chủ"
+                aria-label={t('Grand Hotel - Trang chủ')}
               >
                 <FaHotel aria-hidden="true" className="h-5.75 w-5.75" />
                 <span className="text-xl font-bold">Grand Hotel</span>
               </Link>
               <p className="max-w-[320px] text-xs leading-normal text-[#526575]">
-                Hệ thống nghỉ dưỡng cao cấp chuẩn mực quốc tế, mang lại trải
-                nghiệm lưu trú sang trọng, chu đáo và thư thái cho quý khách.
+                {t('Hệ thống nghỉ dưỡng cao cấp chuẩn mực quốc tế, mang lại trải nghiệm lưu trú sang trọng, chu đáo và thư thái cho quý khách.')}
               </p>
               <div className="flex items-center gap-3 text-[#075A9C]">
                 <a
                   href="#contact"
-                  aria-label="Facebook"
+                  aria-label={t('Facebook')}
                   className="flex h-6 w-6 items-center justify-center rounded-full border border-[#DCECF8]"
                 >
                   <FiFacebook aria-hidden="true" className="h-3.5 w-3.5" />
                 </a>
                 <a
                   href="#contact"
-                  aria-label="Instagram"
+                  aria-label={t('Instagram')}
                   className="flex h-6 w-6 items-center justify-center rounded-full border border-[#DCECF8]"
                 >
                   <FiInstagram aria-hidden="true" className="h-3.5 w-3.5" />
                 </a>
                 <a
                   href="#contact"
-                  aria-label="Liên hệ"
+                  aria-label={t('Liên hệ')}
                   className="flex h-6 w-6 items-center justify-center rounded-full border border-[#DCECF8]"
                 >
                   <FiMessageCircle aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1097,7 +1097,7 @@ function CustomerHomePage() {
 
             <div>
               <h2 className="mb-2 text-sm font-bold text-[#075A9C]">
-                KHÁM PHÁ
+                {t('KHÁM PHÁ')}
               </h2>
               <ul className="flex flex-col gap-2 text-sm text-[#526575]">
                 <li>
@@ -1105,7 +1105,7 @@ function CustomerHomePage() {
                     href="#rooms"
                     onClick={(event) => handleNavigation(event, 'rooms')}
                   >
-                    Danh sách hạng phòng
+                    {t('Danh sách hạng phòng')}
                   </a>
                 </li>
                 <li>
@@ -1113,28 +1113,28 @@ function CustomerHomePage() {
                     href="#facilities"
                     onClick={(event) => handleNavigation(event, 'facilities')}
                   >
-                    Dịch vụ &amp; Tiện ích
+                    {t('Dịch vụ & Tiện ích')}
                   </a>
                 </li>
-                <li>Ưu đãi đặc biệt</li>
-                <li>Hỗ trợ check-in</li>
+                <li>{t('Ưu đãi đặc biệt')}</li>
+                <li>{t('Hỗ trợ check-in')}</li>
               </ul>
             </div>
 
             <div>
               <h2 className="mb-2 text-sm font-bold text-[#075A9C]">
-                CHÍNH SÁCH &amp; QUY ĐỊNH
+                {t('CHÍNH SÁCH & QUY ĐỊNH')}
               </h2>
               <ul className="flex flex-col gap-1.5 text-sm text-[#526575]">
                 {policies.map((policy) => (
-                  <li key={policy}>{policy}</li>
+                  <li key={policy}>{t(policy)}</li>
                 ))}
               </ul>
             </div>
 
             <div className="flex flex-col items-start gap-2">
               <h2 className="mb-1 text-sm font-bold text-[#075A9C]">
-                LIÊN HỆ
+                {t('LIÊN HỆ')}
               </h2>
               <p className="flex items-start gap-1 text-sm text-[#526575]">
                 <FiMapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1146,11 +1146,11 @@ function CustomerHomePage() {
           </div>
 
           <div className="flex flex-col justify-between gap-3 pt-6 text-xs text-[#526575] sm:flex-row sm:items-center">
-            <p>© 2026 Grand Hotel Group. Bảo lưu mọi quyền.</p>
+            <p>{t('© 2026 Grand Hotel Group. Bảo lưu mọi quyền.')}</p>
             <div className="flex items-center gap-4">
-              <span>Điều khoản</span>
-              <span>Bảo mật</span>
-              <span>Quy chế</span>
+              <span>{t('Điều khoản')}</span>
+              <span>{t('Bảo mật')}</span>
+              <span>{t('Quy chế')}</span>
             </div>
           </div>
         </div>
@@ -1163,7 +1163,7 @@ function CustomerHomePage() {
       >
         {chatOpen ? (
           <section
-            aria-label="Trò chuyện với Trợ lý AI Grand Hotel"
+            aria-label={t('Trợ lý AI Grand Hotel')}
             className="mb-4 flex h-130 w-95 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#DCECF8] bg-white shadow-2xl"
           >
             <header className="flex items-center gap-3 bg-linear-to-r from-[#0D8BEA] to-[#075A9C] p-4 text-white">
@@ -1176,15 +1176,15 @@ function CustomerHomePage() {
               </span>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-sm font-bold">
-                  Trợ lý AI Grand Hotel
+                  {t('Trợ lý AI Grand Hotel')}
                 </h2>
                 <p className="mt-0.5 text-[11px] text-blue-50">
-                  ● Trực tuyến • Hỗ trợ 24/7
+                  {t('● Trực tuyến • Hỗ trợ 24/7')}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Đóng cửa sổ chat"
+                aria-label={t('Đóng cửa sổ chat')}
                 onClick={() => setChatOpen(false)}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15"
               >
@@ -1210,7 +1210,7 @@ function CustomerHomePage() {
                         : 'rounded-bl-md border border-[#DCECF8] bg-white text-[#526575]'
                     }`}
                   >
-                    {message.text}
+                    {t(message.text)}
                   </p>
                 </div>
               ))}
@@ -1227,7 +1227,7 @@ function CustomerHomePage() {
                       onClick={() => sendChatMessage(suggestion)}
                       className="rounded-full border border-[#DCECF8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#075A9C] hover:bg-[#E8F5FF]"
                     >
-                      {suggestion}
+                      {t(suggestion)}
                     </button>
                   ))}
                 </div>
@@ -1242,15 +1242,15 @@ function CustomerHomePage() {
               className="flex items-center gap-2 border-t border-[#DCECF8] bg-white p-3"
             >
               <input
-                aria-label="Nhập tin nhắn"
+                aria-label={t('Nhập tin nhắn')}
                 value={chatInput}
                 onChange={(event) => setChatInput(event.target.value)}
-                placeholder="Nhập câu hỏi của bạn..."
+                placeholder={t('Nhập câu hỏi của bạn...')}
                 className="h-10 min-w-0 flex-1 rounded-lg border border-[#DCECF8] px-3 text-sm text-[#526575] outline-none focus:border-[#0D8BEA]"
               />
               <button
                 type="submit"
-                aria-label="Gửi tin nhắn"
+                aria-label={t('Gửi tin nhắn')}
                 disabled={!chatInput.trim()}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0D8BEA] text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -1264,7 +1264,7 @@ function CustomerHomePage() {
             <section className="relative mb-4 w-75 rounded-2xl border border-[#DCECF8] bg-white p-4 shadow-xl">
               <button
                 type="button"
-                aria-label="Ẩn thẻ chào"
+                aria-label={t('Ẩn thẻ chào')}
                 onClick={() => setGreetingDismissed(true)}
                 className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-[#526575] hover:bg-[#F7FBFF]"
               >
@@ -1276,15 +1276,14 @@ function CustomerHomePage() {
                   className="h-4 w-4 text-[#0D8BEA]"
                 />
                 <span className="text-[11px] font-bold text-[#075A9C]">
-                  TRỢ LÝ AI GRAND HOTEL
+                  {t('TRỢ LÝ AI GRAND HOTEL')}
                 </span>
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">
-                  ● Sẵn sàng 24/7
+                  {t('● Sẵn sàng 24/7')}
                 </span>
               </div>
               <p className="mb-3 text-xs leading-relaxed text-[#526575]">
-                Dạ em chào quý khách! Em có thể giúp quý khách tìm phòng ưng ý,
-                kiểm tra giá tốt nhất hoặc tư vấn dịch vụ tiện ích ngay nhé!
+                {t('Dạ em chào quý khách! Em có thể giúp quý khách tìm phòng ưng ý, kiểm tra giá tốt nhất hoặc tư vấn dịch vụ tiện ích ngay nhé!')}
               </p>
               <div className="flex flex-wrap gap-2">
                 {[
@@ -1302,7 +1301,7 @@ function CustomerHomePage() {
                     }}
                     className="rounded-full border border-[#DCECF8] bg-[#F7FBFF] px-2.5 py-1 text-[11px] font-semibold text-[#075A9C] hover:bg-[#E8F5FF]"
                   >
-                    {suggestion}
+                    {t(suggestion)}
                   </button>
                 ))}
               </div>
@@ -1311,13 +1310,13 @@ function CustomerHomePage() {
         )}
         {!chatOpen && isChatHovered && (
           <span className="absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
-            Bấm để chat với Trợ lý Grand Hotel
+            {t('Bấm để chat với Trợ lý Grand Hotel')}
           </span>
         )}
         {!chatOpen && (
           <button
             type="button"
-            aria-label="Mở Trợ lý AI Grand Hotel"
+            aria-label={t('Mở Trợ lý AI Grand Hotel')}
             onClick={() => {
               setChatOpen(true);
               setIsChatHovered(false);
@@ -1326,7 +1325,7 @@ function CustomerHomePage() {
           >
             <img
               src="/images/chatbot-mascot.png"
-              alt="Linh vật robot Grand Hotel"
+              alt={t('Linh vật robot Grand Hotel')}
               className="h-24 w-24 object-contain drop-shadow-xl"
             />
           </button>
