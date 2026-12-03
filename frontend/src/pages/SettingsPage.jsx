@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   FiCalendar,
+  FiCheck,
+  FiChevronDown,
   FiClock,
   FiFileText,
   FiGlobe,
@@ -12,8 +14,8 @@ import {
   FiSettings,
 } from 'react-icons/fi';
 
-import { Navigate } from 'react-router-dom';
 import { getSettingsAPI, updateSettingAPI } from '../services/settingService';
+import { useSession } from '../utils/auth';
 
 function FormGroup({
   id,
@@ -23,6 +25,7 @@ function FormGroup({
   icon: Icon,
   suffix,
   readOnly, disabled, onChange, error, type = 'text', min, max, step, maxLength,
+  options,
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -36,13 +39,48 @@ function FormGroup({
             className="pointer-events-none absolute left-3 h-4 w-4 shrink-0 text-[#526575]"
           />
         )}
-        <input id={id} type={type} value={value} readOnly={readOnly} disabled={disabled}
-          onChange={onChange} required min={min} max={max} step={step} maxLength={maxLength}
-          aria-invalid={Boolean(error)} aria-describedby={error ? id + '-error' : undefined}
-          className={`h-full min-w-0 flex-1 rounded-lg bg-transparent py-2 text-sm text-[#526575] outline-none ${Icon ? 'pl-9' : 'pl-3'} pr-3`} />
-        {suffix && <span className="shrink-0 pr-3 text-xs text-[#526575]">{suffix}</span>}
+        {options ? (
+          <>
+            <select
+              id={id}
+              value={value}
+              disabled={disabled || readOnly}
+              onChange={onChange}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? id + '-error' : undefined}
+              className={`h-full min-w-0 flex-1 appearance-none rounded-lg bg-transparent py-2 text-sm text-[#526575] outline-none ${
+                Icon ? 'pl-9' : 'pl-3'
+              } pr-9`}
+            >
+              {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <FiChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 h-4 w-4 text-[#526575]"
+            />
+          </>
+        ) : (
+          <>
+            <input id={id} type={type} value={value} readOnly={readOnly} disabled={disabled}
+              onChange={onChange} required min={min} max={max} step={step} maxLength={maxLength}
+              aria-invalid={Boolean(error)} aria-describedby={error ? id + '-error' : undefined}
+              className={`h-full min-w-0 flex-1 rounded-lg bg-transparent py-2 text-sm text-[#526575] outline-none ${
+                Icon ? 'pl-9' : 'pl-3'
+              } ${suffix ? 'pr-2' : 'pr-3'}`}
+            />
+            {suffix && (
+              <span className="shrink-0 pr-3 text-xs text-[#526575]">
+                {suffix}
+              </span>
+            )}
+          </>
+        )}
       </div>
-      {error && <p id={id + '-error'} role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && <p id={id + '-error'} role="alert" className="text-sm text-[#D9534F]">{error}</p>}
       {helpText && (
         <p className="text-xs leading-4 text-[#64748B]">{helpText}</p>
       )}
@@ -81,12 +119,12 @@ function SettingsPage() {
   const [result, setResult] = useState(null);
   const [state, setState] = useState('loading');
   const [attempt, setAttempt] = useState(0);
-  const token = sessionStorage.getItem('roomToken');
+  const session = useSession();
 
   useEffect(() => {
-    if (!token) return;
+    if (!session) return;
     const controller = new AbortController();
-    getSettingsAPI(token, controller.signal).then((data) => {
+    getSettingsAPI(controller.signal).then((data) => {
       if (controller.signal.aborted) return;
       setResult(data);
       setDraft(data.settings);
@@ -95,23 +133,23 @@ function SettingsPage() {
       setState('ready');
     }).catch((error) => {
       if (controller.signal.aborted) return;
-      if (error.response?.status === 401) {
-        sessionStorage.removeItem('roomToken');
-        sessionStorage.removeItem('roomRole');
-        setState('login');
-      } else {
-        setState(error.response?.status === 403 ? 'forbidden' : 'error');
-      }
+      setState(error.response?.status === 403 ? 'forbidden' : 'error');
     });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [session, attempt]);
 
   function reload() {
     setState('loading');
     setAttempt((value) => value + 1);
   }
 
-  const admin = sessionStorage.getItem('roomRole') === 'Admin';
+  function resetChanges() {
+    setDraft(result.settings);
+    setErrors({});
+    setMessage('');
+  }
+
+  const admin = session?.user.Role === 'Admin';
   const dirty = result && draft && Object.keys(draft).some((key) => draft[key] !== result.settings[key]);
 
   async function save(event) {
@@ -126,7 +164,7 @@ function SettingsPage() {
     try {
       for (const [key, value] of changes) {
         try {
-          const saved = await updateSettingAPI(token, key, value);
+          const saved = await updateSettingAPI(key, value);
           setResult((current) => ({
             settings: { ...current.settings, [key]: saved.value },
             updatedAt: saved.updatedAt,
@@ -135,9 +173,6 @@ function SettingsPage() {
           savedCount += 1;
         } catch (error) {
           if (error.response?.status === 401) {
-            sessionStorage.removeItem('roomToken');
-            sessionStorage.removeItem('roomRole');
-            setState('login');
             return;
           }
           if (error.response?.status === 403) {
@@ -156,23 +191,20 @@ function SettingsPage() {
     }
   }
 
-  if (!token || state === 'login') return <Navigate to="/login?redirect=/settings" replace />;
-  if (state === 'loading') return <p role="status">Đang tải cấu hình…</p>;
-  if (state === 'forbidden') return <p role="alert">Tài khoản không có quyền đọc cấu hình. <a href="/login?redirect=/settings">Đăng nhập lại</a></p>;
-  if (state === 'error') return <p role="alert">Không tải được cấu hình khách sạn. <button onClick={reload}>Thử lại</button></p>;
-  const { settings, updatedAt } = result;
+  const settings = result?.settings || {};
+  const updatedAt = result?.updatedAt || null;
 
   const field = (key, props) => (
     <FormGroup
       key={key}
       id={`setting-${key}`}
-      value={draft[key]}
-      readOnly={!admin}
-      disabled={saving}
+      value={draft?.[key] ?? ''}
+      readOnly={!admin || state !== 'ready'}
+      disabled={saving || state !== 'ready'}
       error={errors[key]}
       onChange={(event) => {
         const value = event.target.value;
-        setDraft((current) => ({ ...current, [key]: value }));
+        setDraft((current) => ({ ...(current || {}), [key]: value }));
         setErrors((current) => ({ ...current, [key]: '' }));
         setMessage('');
       }}
@@ -182,6 +214,14 @@ function SettingsPage() {
       step={props.suffix === '%' || key === 'foreignGuestMultiplier' ? 'any' : undefined}
       maxLength={100}
       {...props}
+      options={props.options?.some((option) => option.value === (draft?.[key] ?? ''))
+        ? props.options
+        : props.options
+          ? [...props.options, {
+            value: draft?.[key] ?? '',
+            label: key === 'vat' ? `${draft?.[key] ?? ''}%` : draft?.[key] ?? '',
+          }]
+          : undefined}
     />
   );
 
@@ -200,28 +240,32 @@ function SettingsPage() {
               dateStyle: 'short', timeStyle: 'short', timeZone: settings.timezone,
             }).format(updatedAt)}` : 'Chưa có thời gian cập nhật'}
           </span>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={reload}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#0D8BEA] bg-white px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#F7FBFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA]"
-          >
-            <FiRefreshCw aria-hidden="true" className="h-4 w-4" />
-            Tải lại cấu hình
-          </button>
           {admin && <>
-            <button type="button" disabled={saving || !dirty} onClick={() => {
-              setDraft(result.settings); setErrors({}); setMessage('');
-            }} className="rounded-lg border px-4 py-2 text-[#075A9C] disabled:opacity-50">Hủy thay đổi</button>
-            <button type="submit" disabled={saving || !dirty}
-              className="rounded-lg bg-[#075A9C] px-4 py-2 font-bold text-white disabled:opacity-50">
+            <button
+              type="button"
+              disabled={saving || !dirty}
+              onClick={resetChanges}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#0D8BEA] bg-white px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#F7FBFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA] disabled:opacity-50"
+            >
+              <FiRefreshCw aria-hidden="true" className="h-4 w-4" />
+              Hủy thay đổi
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !dirty}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] hover:bg-[#0878CB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D8BEA] disabled:opacity-50"
+            >
+              <FiCheck aria-hidden="true" className="h-4 w-4" />
               {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
             </button>
           </>}
         </div>
       </header>
 
-      {message && <p role="status">{message}</p>}
+      {state === 'loading' && <p role="status" className="text-sm text-[#526575]">Đang tải cấu hình…</p>}
+      {state === 'forbidden' && <p role="alert" className="text-sm text-[#D9534F]">Tài khoản không có quyền đọc cấu hình. <a href="/login?redirect=/settings">Đăng nhập lại</a></p>}
+      {state === 'error' && <p role="alert" className="text-sm text-[#D9534F]">Không tải được cấu hình khách sạn. <button type="button" onClick={reload}>Thử lại</button></p>}
+      {message && <p role="status" className="rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 py-2 text-sm text-[#526575]">{message}</p>}
       <div className="flex min-w-0 flex-col gap-6">
         <SettingsCard
           icon={FiSettings}
@@ -238,8 +282,13 @@ function SettingsPage() {
             {field('timezone', {
               label: 'Múi giờ vận hành',
               icon: FiGlobe,
+              options: [
+                { value: 'Asia/Ho_Chi_Minh', label: 'GMT+7 (Hà Nội, Bằng Cốc)' },
+                { value: 'Asia/Singapore', label: 'GMT+8 (Singapore)' },
+                { value: 'UTC', label: 'UTC' },
+              ],
               helpText:
-                'Múi giờ IANA được lưu trong cấu hình khách sạn',
+                'Áp dụng cho việc tính toán ca trực và tự động chốt ngày',
             })}
           </div>
         </SettingsCard>
@@ -299,8 +348,12 @@ function SettingsPage() {
             {field('vat', {
               label: 'Cấu hình Thuế GTGT (VAT) mặc định',
               icon: FiPercent,
-              suffix: '%',
-              helpText: 'Tỷ lệ VAT được lưu trong cấu hình khách sạn',
+              options: [
+                { value: '8', label: '8% (Theo nghị định giảm thuế)' },
+                { value: '10', label: '10% (Thuế suất tiêu chuẩn)' },
+                { value: '5', label: '5%' },
+              ],
+              helpText: 'Thuế suất tính trên hóa đơn điện tử VAT xuất cho khách',
             })}
           </div>
         </SettingsCard>

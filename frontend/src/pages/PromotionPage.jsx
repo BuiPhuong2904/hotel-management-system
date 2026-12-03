@@ -5,17 +5,23 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiDownload,
+  FiEdit2,
   FiEye,
+  FiLock,
+  FiPlus,
   FiRefreshCw,
   FiSearch,
+  FiTrash2,
+  FiUnlock,
 } from 'react-icons/fi';
 import PromotionDetailDrawer from '../components/PromotionDetailDrawer';
-import { Navigate } from 'react-router-dom';
 import AddPromotionModal from '../components/AddPromotionModal';
 import EditPromotionModal from '../components/EditPromotionModal';
 import SuspendPromotionModal from '../components/SuspendPromotionModal';
 import { getPromotionsAPI, getPromotionAPI, savePromotionAPI, changePromotionStatusAPI, deletePromotionAPI } from '../services/promotionService';
 import { parsePromotionDate } from '../data/promotions';
+import { useSession } from '../utils/auth';
+import ToastNotification from '../components/ToastNotification';
 
 const pageSize = 10;
 
@@ -28,7 +34,7 @@ const parseFilterDate = (value) => {
 
 function StatisticCard({ label, value, detail, color }) {
   return (
-    <section className="flex min-h-[136px] min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-[17px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+    <section className="flex min-h-34 min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
       <h2 className={`text-sm font-bold ${color}`}>{label}</h2>
       <div className="pt-2">
         <p className={`text-xl font-bold ${color}`}>{value}</p>
@@ -53,40 +59,32 @@ function PromotionPage() {
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState(null);
-  const token = sessionStorage.getItem('roomToken');
+  const session = useSession();
   const [state, setState] = useState('loading');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!token) return;
+    if (!session) return;
     const controller = new AbortController();
-    getPromotionsAPI(token, controller.signal).then((rows) => {
+    getPromotionsAPI(controller.signal).then((rows) => {
       if (controller.signal.aborted) return;
       setPromotions(rows);
       setState('ready');
     }).catch((error) => {
       if (controller.signal.aborted) return;
       const status = error.response?.status;
-      if (status === 401) {
-        sessionStorage.removeItem('roomToken');
-        sessionStorage.removeItem('roomRole');
-      }
-      setState(status === 401 ? 'login' : status === 403 ? 'forbidden' : 'error');
+      setState(status === 403 ? 'forbidden' : 'error');
     });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [session, attempt]);
 
   useEffect(() => {
-    if (selectedId == null || !token) return;
+    if (selectedId == null || !session) return;
     const controller = new AbortController();
-    getPromotionAPI(token, selectedId, controller.signal).then((data) => {
+    getPromotionAPI(selectedId, controller.signal).then((data) => {
       if (!controller.signal.aborted) setDetail({ id: selectedId, data });
     }).catch((error) => {
       if (controller.signal.aborted) return;
-      if (error.response?.status === 401) {
-        sessionStorage.removeItem('roomToken');
-        sessionStorage.removeItem('roomRole');
-        setState('login');
-      } else if (error.response?.status === 403) {
+      if (error.response?.status === 403) {
         setState('forbidden');
       } else {
         setDetail({ id: selectedId, error: error.response?.status === 404
@@ -94,16 +92,23 @@ function PromotionPage() {
       }
     });
     return () => controller.abort();
-  }, [selectedId, token, detailAttempt]);
+  }, [selectedId, session, detailAttempt]);
 
-  const selectedPromotion = detail?.id === selectedId ? detail.data : null;
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timeoutId = window.setTimeout(() => setNotice(''), 3500);
+    return () => window.clearTimeout(timeoutId);
+  }, [notice]);
+
+  const selectedPromotion = selectedId == null
+    ? null
+    : detail?.id === selectedId && detail.data
+      ? detail.data
+      : promotions.find((promotion) => promotion.id === selectedId) || null;
+  const selectedDetail = detail?.id === selectedId ? detail : null;
 
   function handleWriteError(error) {
-    if (error.response?.status === 401) {
-      sessionStorage.removeItem('roomToken');
-      sessionStorage.removeItem('roomRole');
-      setState('login');
-    } else if (error.response?.status === 403) {
+    if (error.response?.status === 403) {
       setState('forbidden');
     }
   }
@@ -143,6 +148,13 @@ function PromotionPage() {
     currentPage * pageSize,
   );
   const usageTotal = promotions.reduce((total, item) => total + item.usageCount, 0);
+  const hasDiscountTotal = promotions.some((item) => Number.isFinite(item.totalDiscounted));
+  const discountedTotal = hasDiscountTotal
+    ? formatMoney(promotions.reduce(
+      (total, item) => total + (Number.isFinite(item.totalDiscounted) ? item.totalDiscounted : 0),
+      0,
+    ))
+    : '—';
   const activeCount = promotions.filter(
     (item) => item.status === 'Đang áp dụng',
   ).length;
@@ -158,14 +170,19 @@ function PromotionPage() {
   async function savePromotion(values) {
     let saved;
     try {
-      saved = await savePromotionAPI(token, values);
+      saved = await savePromotionAPI(values);
     } catch (error) {
       handleWriteError(error);
       throw error;
     }
     setDetail((current) => current?.id === saved.id ? { id: saved.id, data: saved } : current);
     setPromotions((rows) => values.id == null ? [saved, ...rows] : rows.map((row) => row.id === saved.id ? saved : row));
-    if (values.id == null) setPage(1);
+    if (values.id == null) {
+      setPage(1);
+      setNotice(`Đã tạo mã ${saved.code}.`);
+    } else {
+      setNotice(`Đã cập nhật mã ${saved.code}.`);
+    }
   }
 
   function ask(promotion, action) {
@@ -181,11 +198,11 @@ function PromotionPage() {
     const { promotion, action } = confirmation;
     try {
       if (action === 'delete') {
-        await deletePromotionAPI(token, promotion.id);
+        await deletePromotionAPI(promotion.id);
         setPromotions((rows) => rows.filter((row) => row.id !== promotion.id));
         setSelectedId((current) => current === promotion.id ? null : current);
       } else {
-        const status = await changePromotionStatusAPI(token, promotion.id, action === 'activate' ? 'Active' : 'Inactive');
+        const status = await changePromotionStatusAPI(promotion.id, action === 'activate' ? 'Active' : 'Inactive');
         setPromotions((rows) => rows.map((row) => row.id === promotion.id ? { ...row, status } : row));
       }
       setNotice(action === 'delete' ? 'Đã xóa mã ' + promotion.code : 'Đã cập nhật trạng thái mã ' + promotion.code);
@@ -256,18 +273,17 @@ function PromotionPage() {
     </label>
   );
 
-  if (!token || state === 'login') return <Navigate replace to="/login?redirect=/promotions" />;
-  if (state === 'loading') return <p role="status">Đang tải khuyến mãi…</p>;
-  if (state === 'forbidden') return <p role="alert">Cần quyền Admin. <a href="/login?redirect=/promotions">Đăng nhập lại</a></p>;
-  if (state === 'error') return <p role="alert">Không tải được danh sách khuyến mãi. <button onClick={() => {
+  if (state === 'forbidden') return <p role="alert" className="text-sm text-[#D9534F]">Cần quyền Admin. <a href="/login?redirect=/promotions">Đăng nhập lại</a></p>;
+  const reload = () => {
     setState('loading');
     setAttempt((value) => value + 1);
-  }}>Thử lại</button></p>;
+  };
 
   return (
     <div className="space-y-6 pb-6">
-      {notice && <p role="status">{notice}</p>}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {state === 'loading' && <p role="status" className="text-sm text-[#526575]">Đang tải khuyến mãi…</p>}
+      {state === 'error' && <p role="alert" className="text-sm text-[#D9534F]">Không tải được danh sách khuyến mãi. <button type="button" onClick={reload}>Thử lại</button></p>}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatisticCard
           label="TỔNG KHUYẾN MÃI"
           value={String(promotions.length).padStart(2, '0')}
@@ -277,7 +293,7 @@ function PromotionPage() {
         <StatisticCard
           label="ĐANG ÁP DỤNG"
           value={String(activeCount).padStart(2, '0')}
-          detail="Mã được kích hoạt"
+          detail="Đang có hiệu lực"
           color="text-[#2E8B57]"
         />
         <StatisticCard
@@ -286,6 +302,12 @@ function PromotionPage() {
           detail="Tổng số đơn đã áp mã"
           color="text-[#F97316]"
         />
+        <StatisticCard
+          label="TỔNG CHIẾT KHẤU"
+          value={discountedTotal}
+          detail="Tổng tiền đã giảm trừ"
+          color="text-[#075A9C]"
+        />
       </section>
 
       <section
@@ -293,7 +315,7 @@ function PromotionPage() {
         className="flex flex-col gap-3 rounded-xl border border-[#DCECF8] bg-white p-3 sm:p-4"
       >
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm text-[#526575] focus-within:border-[#0D8BEA]">
+          <label className="flex h-10 min-w-55 flex-1 items-center gap-2 rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-3 text-sm text-[#526575] focus-within:border-[#0D8BEA]">
             <FiSearch aria-hidden="true" className="h-4 w-4 shrink-0" />
             <input
               type="search"
@@ -316,8 +338,6 @@ function PromotionPage() {
           >
             <FiRefreshCw aria-hidden="true" className="h-4 w-4" />
           </button>
-          <button type="button" className="rounded-lg bg-[#075A9C] px-4 py-2 text-sm font-bold text-white"
-            onClick={() => setEditor({})}>Thêm khuyến mãi</button>
           <button
             type="button"
             onClick={exportCsv}
@@ -326,10 +346,18 @@ function PromotionPage() {
             <FiDownload aria-hidden="true" className="h-4 w-4" />
             Xuất Excel
           </button>
-
+          <button
+            type="button"
+            disabled={state !== 'ready' || busy}
+            onClick={() => setEditor({})}
+            className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 text-sm font-bold text-white hover:bg-[#075A9C] disabled:opacity-50"
+          >
+            <FiPlus aria-hidden="true" className="h-4 w-4" />
+            Thêm khuyến mãi
+          </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex h-10 min-w-[155px] items-center gap-2 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA]">
+          <label className="flex h-10 min-w-38.75 items-center gap-2 rounded-lg border border-[#DCECF8] bg-white px-3 focus-within:border-[#0D8BEA]">
             <select
               value={statusFilter}
               onChange={(event) => {
@@ -363,11 +391,11 @@ function PromotionPage() {
               {filteredPromotions.length} kết quả
             </span>
           </div>
-
+          <p className="text-xs text-[#526575]">Sắp xếp: Thứ tự tăng dần</p>
         </header>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1130px] table-fixed border-collapse text-sm text-[#526575]">
+          <table className="w-full min-w-232.5 table-fixed border-collapse text-sm text-[#526575]">
             <colgroup>
               <col className="w-[5%]" />
               <col className="w-[20%]" />
@@ -448,15 +476,46 @@ function PromotionPage() {
                         >
                           <FiEye aria-hidden="true" className="h-4 w-4" />
                         </button>
-                        <button type="button" aria-label={`Sửa ${promotion.code}`}
-                          onClick={(event) => { event.stopPropagation(); setEditor(promotion); }}
-                          className="rounded px-2 py-1 text-[#075A9C]">Sửa</button>
-                        <button type="button" aria-label={`Đổi trạng thái ${promotion.code}`}
-                          onClick={(event) => { event.stopPropagation(); ask(promotion, isActive ? 'suspend' : 'activate'); }}
-                          className="rounded px-2 py-1 text-[#075A9C]">{isActive ? 'Tạm ngưng' : 'Kích hoạt'}</button>
-                        <button type="button" aria-label={`Xóa ${promotion.code}`}
-                          onClick={(event) => { event.stopPropagation(); ask(promotion, 'delete'); }}
-                          className="rounded px-2 py-1 text-red-700">Xóa</button>
+                        <button
+                          type="button"
+                          aria-label={`Chỉnh sửa ${promotion.code}`}
+                          title="Chỉnh sửa"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEditor(promotion);
+                          }}
+                          className="rounded p-1 text-[#0D8BEA] hover:bg-[#E8F5FF]"
+                        >
+                          <FiEdit2 aria-hidden="true" className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={isActive ? `Tạm ngưng ${promotion.code}` : `Kích hoạt ${promotion.code}`}
+                          title={isActive ? 'Tạm ngưng' : 'Kích hoạt lại'}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            ask(promotion, isActive ? 'suspend' : 'activate');
+                          }}
+                          className={`rounded p-1 hover:bg-[#F7FBFF] ${
+                            isActive ? 'text-[#D9534F]' : 'text-[#2E8B57]'
+                          }`}
+                        >
+                          {isActive
+                            ? <FiLock aria-hidden="true" className="h-4 w-4" />
+                            : <FiUnlock aria-hidden="true" className="h-4 w-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Xóa ${promotion.code}`}
+                          title="Xóa"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            ask(promotion, 'delete');
+                          }}
+                          className="rounded p-1 text-[#D9534F] hover:bg-[#F7FBFF]"
+                        >
+                          <FiTrash2 aria-hidden="true" className="h-4 w-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -536,21 +595,20 @@ function PromotionPage() {
         : <EditPromotionModal promotion={editor} promotions={promotions} onClose={() => setEditor(null)} onSave={savePromotion} />)}
       {confirmation && <SuspendPromotionModal promotion={confirmation.promotion} action={confirmation.action}
         busy={busy} error={actionError} onCancel={() => { if (!busy) setConfirmation(null); }} onConfirm={confirmAction} />}
-      {selectedId != null && !selectedPromotion && (
-        <div role="dialog" aria-label="Chi tiết khuyến mãi" className="fixed inset-y-0 right-0 z-40 w-full max-w-[600px] border-l bg-white p-6 shadow-xl">
-          <button onClick={() => setSelectedId(null)}>Đóng chi tiết khuyến mãi</button>
-          {detail?.id === selectedId && detail.error
-            ? <p role="alert">{detail.error} <button onClick={() => { setDetail(null); setDetailAttempt((value) => value + 1); }}>Thử lại</button></p>
-            : <p role="status">Đang tải chi tiết…</p>}
-        </div>
-      )}
       {selectedPromotion && (
         <PromotionDetailDrawer
           promotion={selectedPromotion}
+          loading={!selectedDetail}
+          error={selectedDetail?.error}
+          onRetry={() => {
+            setDetail(null);
+            setDetailAttempt((value) => value + 1);
+          }}
           onToggleStatus={(promotion) => ask(promotion, promotion.status === 'Đang áp dụng' ? 'suspend' : 'activate')}
           onClose={() => setSelectedId(null)}
         />
       )}
+      <ToastNotification message={notice} type="success" />
     </div>
   );
 }

@@ -2,7 +2,14 @@ import { FiX } from 'react-icons/fi';
 
 const formatMoney = (value) => `${new Intl.NumberFormat('vi-VN').format(value)} đ`;
 
-function PromotionDetailDrawer({ promotion, onClose, onToggleStatus }) {
+function PromotionDetailDrawer({
+  promotion,
+  onClose,
+  onToggleStatus,
+  loading = false,
+  error,
+  onRetry,
+}) {
   if (!promotion) {
     return null;
   }
@@ -55,6 +62,19 @@ function PromotionDetailDrawer({ promotion, onClose, onToggleStatus }) {
             <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold text-[#075A9C]">
               THÔNG TIN CHIẾN DỊCH
             </h3>
+            {loading && (
+              <p role="status" className="px-4 pt-3 text-sm text-[#526575]">
+                Đang tải chi tiết…
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="px-4 pt-3 text-sm text-[#D9534F]">
+                {error}{' '}
+                <button type="button" onClick={onRetry} className="underline">
+                  Thử lại
+                </button>
+              </p>
+            )}
             <dl className="grid grid-cols-1 gap-x-4 px-4 py-2 sm:grid-cols-2">
               {[
                 ['Mức giảm:', `${promotion.discountPercent}%`],
@@ -86,22 +106,66 @@ function PromotionDetailDrawer({ promotion, onClose, onToggleStatus }) {
               <p className="mt-1 text-sm font-semibold text-[#526575]">
                 {new Intl.NumberFormat('vi-VN').format(promotion.usageCount)} lượt
               </p>
+              <p className="mt-1 text-xs text-[#526575]">
+                Hạn mức: {promotion.usageLimit ?? 'Không giới hạn'}
+              </p>
             </div>
             <div className="min-w-0 pl-4">
-              <h3 className="text-sm font-bold text-[#075A9C]">HẠN MỨC</h3>
+              <h3 className="text-sm font-bold text-[#075A9C]">TỔNG CHIẾT KHẤU</h3>
               <p className="mt-1 truncate text-sm font-semibold text-[#526575]">
-                {promotion.usageLimit ?? 'Không giới hạn'}
+                {Number.isFinite(promotion.totalDiscounted)
+                  ? formatMoney(promotion.totalDiscounted)
+                  : '—'}
               </p>
             </div>
           </section>
 
+          <section className="overflow-hidden rounded-xl border border-[#DCECF8] bg-white">
+            <h3 className="border-b border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold text-[#075A9C]">
+              LỊCH SỬ SỬ DỤNG
+            </h3>
+            {Array.isArray(promotion.usageHistory) && promotion.usageHistory.length ? (
+              <ul>
+                {promotion.usageHistory.map((history, index) => (
+                  <li
+                    key={history.bookingCode || index}
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#DCECF8] px-4 py-2 last:border-b-0"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#526575]">
+                      <span className="font-semibold">{history.bookingCode || '—'}</span>
+                      <span>{history.customerName || '—'}</span>
+                      <span>{history.date || '—'}</span>
+                    </div>
+                    <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-[#2E8B57] px-2.5 text-sm text-white">
+                      {history.status || 'Đã áp dụng'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-3 text-sm text-[#526575]">
+                Chưa có lượt sử dụng.
+              </p>
+            )}
+          </section>
         </div>
 
 
-        {onToggleStatus && <footer className="border-t py-4">
-          <button className="w-full rounded-lg border border-[#DCECF8] p-3 text-[#075A9C]"
-            onClick={() => onToggleStatus(promotion)}>{isActive ? 'Tạm ngưng chiến dịch' : 'Kích hoạt lại chiến dịch'}</button>
-        </footer>}
+        {onToggleStatus && (
+          <footer className="shrink-0 border-t border-[#DCECF8] py-4">
+            <button
+              type="button"
+              onClick={() => onToggleStatus(promotion)}
+              className={`flex h-10 w-full items-center justify-center rounded-lg border bg-white px-4 text-sm font-bold ${
+                isActive
+                  ? 'border-[#D9534F] text-[#D9534F]'
+                  : 'border-[#2E8B57] text-[#2E8B57]'
+              }`}
+            >
+              {isActive ? 'Tạm ngưng chiến dịch' : 'Kích hoạt lại chiến dịch'}
+            </button>
+          </footer>
+        )}
       </aside>
     </div>
   );

@@ -10,23 +10,24 @@ const fields = {
   lateCheckOutFee: 'LateCheckOutSurchargeRate',
   thirdGuestFee: 'SurchargeThirdGuestRate',
   foreignGuestMultiplier: 'ForeignerCoefficient',
-  vat: 'VATRate',
+  vat: 'VatRate',
 };
 
 const percentFields = new Set(['onlineDeposit', 'earlyCheckInFee', 'lateCheckOutFee', 'thirdGuestFee', 'vat']);
 
-export async function getSettingsAPI(token, signal) {
-  const { data } = await apiClient.get('/settings', {
-    headers: { Authorization: `Bearer ${token}` }, signal,
-  });
+export async function getSettingsAPI(signal) {
+  const { data } = await apiClient.get('/settings', { signal });
   const map = Object.fromEntries(data.data.map((row) => [row.SettingKey, row.SettingValue]));
   const settings = {};
   for (const [field, key] of Object.entries(fields)) {
-    if (map[key] == null || map[key] === '') throw new Error(`Thiếu cấu hình ${key}`);
-    settings[field] = percentFields.has(field)
-      ? String(Number((Number(map[key]) * 100).toPrecision(15)))
+    const value = key === 'VatRate'
+      ? map.VatRate ?? Object.entries(map).find(([storedKey]) => storedKey.toLowerCase() === 'vatrate')?.[1]
       : map[key];
-    if (percentFields.has(field) && !Number.isFinite(Number(map[key]))) {
+    if (value == null || value === '') throw new Error(`Thiếu cấu hình ${key}`);
+    settings[field] = percentFields.has(field)
+      ? String(Number((Number(value) * 100).toPrecision(15)))
+      : value;
+    if (percentFields.has(field) && !Number.isFinite(Number(value))) {
       throw new Error(`Cấu hình ${key} không hợp lệ`);
     }
   }
@@ -35,13 +36,11 @@ export async function getSettingsAPI(token, signal) {
   return { settings, updatedAt: timestamps.length ? new Date(Math.max(...timestamps)) : null };
 }
 
-export async function updateSettingAPI(token, field, displayValue) {
+export async function updateSettingAPI(field, displayValue) {
   const key = fields[field];
   if (!key) throw new Error('Không có cấu hình này');
   const value = percentFields.has(field) ? Number(displayValue) / 100 : displayValue;
-  const { data } = await apiClient.put(`/settings/${key}`, { value }, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const { data } = await apiClient.put(`/settings/${key}`, { value });
   const row = data.data;
   return {
     value: percentFields.has(field)

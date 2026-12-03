@@ -41,7 +41,6 @@ const VALIDATORS = {
       return { error: 'Múi giờ IANA không hợp lệ' };
     }
   },
-  VATRate: rate('Tỷ lệ VAT'),
   SurchargeThirdGuestRate: rate('Tỉ lệ phụ thu khách thứ 3'),
   MinDepositRateOnline: rate('Tỉ lệ cọc tối thiểu'),
   EarlyCheckInSurchargeRate: rate('Phụ thu nhận phòng sớm'),
@@ -73,7 +72,7 @@ exports.getSettings = async (req, res) => {
 // PUT /api/v1/settings/:key (chỉ Admin)
 exports.updateSetting = async (req, res) => {
   try {
-    const { key } = req.params;
+    const key = req.params.key.toLowerCase() === 'vatrate' ? 'VatRate' : req.params.key;
     const validate = Object.prototype.hasOwnProperty.call(VALIDATORS, key) ? VALIDATORS[key] : null;
     if (!validate) return fail(res, 404, 'Không có tham số này');
 

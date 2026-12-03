@@ -700,7 +700,7 @@ function BookingFormDialog({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => updateForm('depositPercent', percentage)}
-                      className={`h-6 min-w-[58px] rounded-md px-3 text-xs ${
+                      className={`h-6 min-w-14.5 rounded-md px-3 text-xs ${
                         selected
                           ? 'bg-[#0D8BEA] text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]'
                           : 'border border-[#DCECF8] bg-white text-[#526575]'

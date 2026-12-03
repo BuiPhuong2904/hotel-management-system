@@ -13,6 +13,7 @@ import RoomTypeManager from '../components/RoomTypeManager';
 import RoomDetailDrawer from '../components/RoomDetailDrawer';
 
 import { updateRoomTypeAPI, createRoomAPI, deleteRoomAPI, getRoomsAPI, getRoomTypesAPI, updateRoomAPI, updateRoomStatusAPI } from '../services/roomService';
+import { useSession } from '../utils/auth';
 
 const labels = { Available: 'Sẵn sàng', Occupied: 'Đang lưu trú', Cleaning: 'Đang dọn dẹp', Maintenance: 'Bảo trì' };
 const statusCode = (label) => Object.keys(labels).find((code) => labels[code] === label);
@@ -23,7 +24,6 @@ const toRoom = (row) => ({
 });
 
 const roomStatuses = [
-  { value: 'Đang lưu trú', subtitle: 'Có khách', color: '#0D8BEA', text: '#0D8BEA', subtitleColor: '#0D8BEA' },
   {
     value: 'Sẵn sàng',
     subtitle: 'Đón khách ngay',
@@ -64,7 +64,7 @@ const formatPrice = (price) => new Intl.NumberFormat('vi-VN').format(price);
 
 function SummaryCard({ card }) {
   return (
-    <article className="flex h-[136px] min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-[17px] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+    <article className="flex h-34 min-w-0 flex-col gap-2 rounded-xl border border-[#DCECF8] bg-white p-4.25 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
       <h2
         className="whitespace-nowrap text-sm font-bold"
         style={{ color: card.color }}
@@ -148,7 +148,7 @@ function RoomStatusOptions({ value, onChange, isEditing }) {
       <legend className="text-sm font-bold text-[#075A9C]">
         {isEditing ? 'TRẠNG THÁI HIỆN TẠI' : 'TRẠNG THÁI KHỞI TẠO'}
       </legend>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-[160px_166px_165px] lg:gap-6">
         {roomStatuses.map((status) => {
           const selected = value === status.value;
           const radioAsset =
@@ -261,9 +261,9 @@ function RoomFormDialog({ room, types, busy, error, onClose, onSave }) {
         aria-modal="true"
         aria-labelledby="room-dialog-title"
         onSubmit={handleSubmit}
-        className="flex h-[626px] max-h-[calc(100dvh-2rem)] w-full max-w-[600px] flex-col gap-6 overflow-y-auto rounded-xl bg-white px-6 py-5 shadow-[0_8px_12px_rgba(0,0,0,0.1)]"
+        className="flex h-156.5 max-h-[calc(100dvh-2rem)] w-full max-w-150 flex-col gap-6 overflow-y-auto rounded-xl bg-white px-6 py-5 shadow-[0_8px_12px_rgba(0,0,0,0.1)]"
       >
-        <header className="flex h-[34px] shrink-0 items-center justify-between border-b border-[#DCECF8]">
+        <header className="flex h-8.5 shrink-0 items-center justify-between border-b border-[#DCECF8]">
           <h2
             id="room-dialog-title"
             className="text-2xl font-bold leading-normal text-[#075A9C]"
@@ -378,19 +378,19 @@ function RoomFormDialog({ room, types, busy, error, onClose, onSave }) {
           </label>
         </div>
 
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="text-sm text-[#D9534F]">{error}</p>}
         <footer className="mt-auto flex w-full shrink-0 items-center justify-end gap-4 border-t border-[#DCECF8] pt-4">
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-[84px] items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold text-[#526575]"
+            className="flex h-10 w-21 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2.5 text-sm font-bold text-[#526575]"
           >
             Hủy bỏ
           </button>
           <button
             type="submit" disabled={busy}
             className={`flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0D8BEA] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#075A9C] ${
-              isEditing ? 'w-[132px]' : 'w-[143px]'
+              isEditing ? 'w-33' : 'w-35.75'
             }`}
           >
             {isEditing ? (
@@ -428,26 +428,26 @@ function DeleteRoomDialog({ room, busy, error, onClose, onConfirm }) {
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-room-title"
-        className="flex min-h-[190px] w-full max-w-[400px] flex-col gap-6 rounded-xl bg-white p-6 shadow-[0_12px_16px_rgba(0,0,0,0.2)]"
+        className="flex min-h-47.5 w-full max-w-100 flex-col gap-6 rounded-xl bg-white p-6 shadow-[0_12px_16px_rgba(0,0,0,0.2)]"
       >
         <div className="flex w-full flex-col gap-2">
           <h2
             id="delete-room-title"
-            className="text-2xl font-bold leading-[33px] text-[#075A9C]"
+            className="text-2xl font-bold leading-8.25 text-[#075A9C]"
           >
             Xóa phòng {room.number}?
           </h2>
-          <p className="text-sm leading-[19px] text-[#526575]">
+          <p className="text-sm leading-4.75 text-[#526575]">
             Phòng {room.number} sẽ bị xóa khỏi danh sách. Hành động này không
             thể hoàn tác.
           </p>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="text-sm text-[#D9534F]">{error}</p>}
         <div className="flex w-full items-center justify-end gap-4">
           <button
             type="button"
             onClick={onClose}
-            className="flex h-[39px] w-[84px] items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2 text-sm font-bold text-[#526575]"
+            className="flex h-9.75 w-21 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 py-2 text-sm font-bold text-[#526575]"
           >
             Hủy bỏ
           </button>
@@ -455,7 +455,7 @@ function DeleteRoomDialog({ room, busy, error, onClose, onConfirm }) {
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="flex h-[35px] w-[106px] items-center justify-center rounded-lg bg-[#D9534F] px-4 py-2 text-sm font-bold text-white hover:bg-[#D9534F]"
+            className="flex h-8.75 w-26.5 items-center justify-center rounded-lg bg-[#D9534F] px-4 py-2 text-sm font-bold text-white hover:bg-[#D9534F]"
           >
             Xóa phòng
           </button>
@@ -468,7 +468,7 @@ function DeleteRoomDialog({ room, busy, error, onClose, onConfirm }) {
 function RoomPage() {
   const [rooms, setRooms] = useState([]);
   const [floor, setFloor] = useState('all');
-  const [roomType, setRoomType] = useState('');
+  const [roomType, setRoomType] = useState('A');
   const [manageTypes, setManageTypes] = useState(false);
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
@@ -483,14 +483,14 @@ function RoomPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState('');
-  const role = sessionStorage.getItem('roomToken') && sessionStorage.getItem('roomRole');
+  const role = useSession()?.user.Role;
   const admin = role === 'Admin';
   const canChangeStatus = admin || role === 'Staff';
 
   useEffect(() => {
     let active = true;
     const params = {};
-    if (roomType !== '') params.roomTypeId = roomType;
+    if (roomType !== 'all') params.roomTypeId = roomType;
     if (status !== 'all') params.status = statusCode(status);
     async function load() {
       setLoading(true);
@@ -516,14 +516,30 @@ function RoomPage() {
   }, [roomType, status, revision]);
   const summaryCards = cards.map(([title, code, color]) => {
     const value = code ? allRooms.filter((r) => r.status === labels[code]).length : allRooms.length;
-    return { title, color, value, progress: code && allRooms.length ? Math.round(value * 100 / allRooms.length) : undefined };
+    const percentage = allRooms.length ? value * 100 / allRooms.length : 0;
+    const progress = code && allRooms.length ? percentage : undefined;
+    const maintenanceRoom = code === 'Maintenance'
+      ? allRooms.find((room) => room.status === labels[code])
+      : null;
+    const description = !code
+      ? 'Quy mô cơ sở'
+      : code === 'Available'
+        ? 'Sẵn sàng đón khách'
+        : code === 'Occupied'
+          ? `${percentage.toFixed(1)}% lấp đầy`
+          : code === 'Cleaning'
+            ? 'Đang xử lý'
+            : maintenanceRoom
+              ? `Phòng ${maintenanceRoom.number}`
+              : 'Không có phòng';
+    return { title, color, value: String(value).padStart(2, '0'), description, progress };
   });
 
   const filteredRooms = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
     return rooms.filter((room) => {
       const matchesFloor = floor === 'all' || room.floor === floor;
-      const matchesType = roomType === '' || room.type === roomType;
+      const matchesType = roomType === 'all' || room.type === roomType;
       const matchesStatus = status === 'all' || room.status === status;
       const matchesSearch =
         !query ||
@@ -537,7 +553,7 @@ function RoomPage() {
 
   const resetFilters = () => {
     setFloor('all');
-    setRoomType('');
+    setRoomType('A');
     setStatus('all');
     setSearch('');
   };
@@ -553,8 +569,6 @@ function RoomPage() {
     } catch (err) {
       setError(err.response?.data?.message || 'Không thể lưu thay đổi.');
       if (err.response?.status === 401) {
-        sessionStorage.removeItem('roomToken');
-        sessionStorage.removeItem('roomRole');
         setManageTypes(false);
         setRoomDialog(null);
         setDeletingRoom(null);
@@ -582,7 +596,6 @@ function RoomPage() {
 
   function openNewRoom() {
     if (!role) {
-      window.location.assign('/login?redirect=/room-management');
       return;
     }
     if (!admin) {
@@ -627,10 +640,9 @@ function RoomPage() {
 
   return (
     <section className="-mt-2 flex w-full flex-1 flex-col gap-6 min-w-0 bg-[#F7FBFF]">
-      {!canChangeStatus && <a className="text-blue-700 underline" href="/login?redirect=/room-management">Đăng nhập để quản lý phòng</a>}
-      {loading && <p role="status">Đang tải phòng…</p>}
-      {readError && <p role="alert">{readError} <button onClick={() => refresh((v) => v + 1)}>Thử lại</button></p>}
-      {error && !manageTypes && !roomDialog && !deletingRoom && <p role="alert">{error}</p>}
+      {loading && <p role="status" className="text-sm text-[#526575]">Đang tải phòng…</p>}
+      {readError && <p role="alert" className="text-sm text-[#D9534F]">{readError} <button onClick={() => refresh((v) => v + 1)}>Thử lại</button></p>}
+      {error && !manageTypes && !roomDialog && !deletingRoom && <p role="alert" className="text-sm text-[#D9534F]">{error}</p>}
       <section
         aria-label="Tổng quan tình trạng phòng"
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5 xl:gap-4"
@@ -642,7 +654,7 @@ function RoomPage() {
 
       <section
         aria-label="Bộ lọc và tìm kiếm phòng"
-        className="grid min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-[17px] xl:min-h-[140px] xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)] xl:items-center xl:gap-6"
+        className="grid min-w-0 gap-4 rounded-xl border border-[#DCECF8] bg-white p-4 sm:p-4.25 xl:min-h-35 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)] xl:items-center xl:gap-6"
       >
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap gap-6">
@@ -664,7 +676,7 @@ function RoomPage() {
               value={roomType}
               onChange={setRoomType}
               options={[
-                { label: 'Tất cả', value: '' },
+                { label: 'Tất cả', value: 'all' },
                 ...types.map(({ RoomTypeID: value, TypeName }) => ({
                   label: TypeName,
                   value,
@@ -718,7 +730,7 @@ function RoomPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <label className="flex h-10 w-full items-center gap-[10px] rounded-lg border border-[#DCECF8] bg-[#F8FAFC] px-[13px] focus-within:border-[#0D8BEA]">
+          <label className="flex h-10 w-full items-center gap-2.5 rounded-lg border border-[#DCECF8] bg-[#F8FAFC] px-3.25 focus-within:border-[#0D8BEA]">
             <FiSearch
               aria-hidden="true"
               className="h-3.5 w-3.5 shrink-0 text-[#526575]"
@@ -734,7 +746,7 @@ function RoomPage() {
           </label>
           <div className="flex flex-wrap justify-end gap-3 xl:gap-6">
             {admin && <button type="button" disabled={busy || loading || Boolean(readError)}
-              className="rounded-lg border border-[#DCECF8] bg-white px-4 py-2 text-sm font-bold text-[#075A9C]"
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-[#DCECF8] bg-white px-4 text-sm font-bold text-[#0D8BEA] hover:bg-[#E8F5FF] disabled:opacity-50"
               onClick={() => { setError(''); setManageTypes(true); }}>Quản lý hạng phòng</button>}
             <button
               type="button"
@@ -759,14 +771,14 @@ function RoomPage() {
 
       <section
         aria-label="Danh mục phòng lưu trú"
-        className="min-w-0 overflow-hidden rounded-xl border border-[#DCECF8] bg-white p-px xl:min-h-[413px]"
+        className="min-w-0 overflow-hidden rounded-xl border border-[#DCECF8] bg-white p-px xl:min-h-103.25"
       >
         <div className="flex flex-col gap-2 border-b border-[#DCECF8] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-lg font-bold text-[#075A9C]">
               Danh mục phòng lưu trú
             </h1>
-            <span className="rounded-md border border-[#DCECF8] bg-[#E8F5FF] px-[9px] py-[3px] text-xs text-[#0D8BEA]">
+            <span className="rounded-md border border-[#DCECF8] bg-[#E8F5FF] px-2.25 py-0.75 text-xs text-[#0D8BEA]">
               {filteredRooms.length} kết quả
             </span>
           </div>
@@ -776,16 +788,16 @@ function RoomPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] border-collapse text-left text-sm">
+          <table className="w-full min-w-250 border-collapse text-left text-sm">
             <colgroup>
               <col className="w-12" />
-              <col className="w-[135px]" />
-              <col className="w-[135px]" />
-              <col className="w-[120px]" />
-              <col className="w-[115px]" />
-              <col className="w-[155px]" />
+              <col className="w-33.75" />
+              <col className="w-33.75" />
+              <col className="w-30" />
+              <col className="w-28.75" />
+              <col className="w-38.75" />
               <col />
-              <col className="w-[120px]" />
+              <col className="w-30" />
             </colgroup>
             <thead className="bg-[#F8FAFC] text-sm font-bold tracking-wide text-[#526575]">
               <tr>
@@ -815,13 +827,25 @@ function RoomPage() {
                   </td>
                   <td className="px-4 text-center text-[#526575]">{room.capacity}</td>
                   <td className="px-4 text-center">
-                    <select aria-label={`Trạng thái phòng ${room.number}`} disabled={!canChangeStatus || busy || loading}
-                      value={statusCode(room.status)} onChange={(event) => {
-                        const next = event.target.value;
-                        mutate(() => updateRoomStatusAPI(room.id, next));
-                      }}>
-                      {Object.entries(labels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                    </select>
+                    {canChangeStatus ? (
+                      <select
+                        aria-label={`Trạng thái phòng ${room.number}`}
+                        disabled={busy || loading}
+                        value={statusCode(room.status)}
+                        onChange={(event) => mutate(() => updateRoomStatusAPI(room.id, event.target.value))}
+                        className="inline-flex h-6.25 appearance-none cursor-pointer items-center justify-center whitespace-nowrap rounded-full border-0 px-2.5 text-sm text-white outline-none disabled:opacity-50"
+                        style={{ backgroundColor: roomStatusColors[room.status] }}
+                      >
+                        {Object.entries(labels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                      </select>
+                    ) : (
+                      <span
+                        className="inline-flex h-6.25 items-center justify-center whitespace-nowrap rounded-full px-2.5 text-sm text-white"
+                        style={{ backgroundColor: roomStatusColors[room.status] }}
+                      >
+                        {room.status}
+                      </span>
+                    )}
                   </td>
                   <td className="max-w-0 truncate px-4 text-[#526575]">{room.note}</td>
                   <td className="px-3">

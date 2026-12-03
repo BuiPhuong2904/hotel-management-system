@@ -24,43 +24,38 @@ function fromRow(row) {
   };
 }
 
-export async function getPromotionsAPI(token, signal) {
+export async function getPromotionsAPI(signal) {
   const response = await apiClient.get('/promotions', {
-    headers: { Authorization: `Bearer ${token}` }, signal,
+    signal,
   });
   return response.data.data.map(fromRow);
 }
 
-export async function savePromotionAPI(token, values) {
+export async function savePromotionAPI(values) {
   const timestamp = (date, time) => [toDateInputValue(date), time].filter(Boolean).join(' ');
   const body = {
     PromoCode: values.code, DiscountPercent: values.discountPercent, MaxDiscountAmount: values.maxDiscount,
     StartDate: timestamp(values.startDate, values.startTime), EndDate: timestamp(values.endDate, values.endTime),
     Status: values.status === 'Đang áp dụng' ? 'Active' : 'Inactive', UsageLimit: values.usageLimit, Note: values.note,
   };
-  const config = { headers: { Authorization: `Bearer ${token}` } };
   const response = values.id == null
-    ? await apiClient.post('/promotions', body, config)
-    : await apiClient.put(`/promotions/${values.id}`, body, config);
+    ? await apiClient.post('/promotions', body)
+    : await apiClient.put(`/promotions/${values.id}`, body);
   return fromRow(response.data.data);
 }
 
-export async function changePromotionStatusAPI(token, id, status) {
-  await apiClient.patch(`/promotions/${id}/status`, { Status: status }, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+export async function changePromotionStatusAPI(id, status) {
+  await apiClient.patch(`/promotions/${id}/status`, { Status: status });
   return status === 'Active' ? 'Đang áp dụng' : 'Tạm ngưng';
 }
 
-export async function deletePromotionAPI(token, id) {
-  await apiClient.delete(`/promotions/${id}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+export async function deletePromotionAPI(id) {
+  await apiClient.delete(`/promotions/${id}`);
 }
 
-export async function getPromotionAPI(token, id, signal) {
+export async function getPromotionAPI(id, signal) {
   const response = await apiClient.get(`/promotions/${id}`, {
-    headers: { Authorization: `Bearer ${token}` }, signal,
+    signal,
   });
   return fromRow(response.data.data);
 }

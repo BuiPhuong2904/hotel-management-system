@@ -5,6 +5,9 @@ function SuspendPromotionModal({ promotion, action = 'suspend', busy, error, onC
     return null;
   }
 
+  const isDelete = action === 'delete';
+  const isActivate = action === 'activate';
+
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/20 p-4"
@@ -23,7 +26,7 @@ function SuspendPromotionModal({ promotion, action = 'suspend', busy, error, onC
             id="suspend-promotion-title"
             className="text-2xl font-bold leading-normal text-[#075A9C]"
           >
-{action === 'delete' ? 'Xóa mã khuyến mãi?' : action === 'activate' ? 'Kích hoạt lại chiến dịch?' : 'Tạm ngưng chiến dịch?'}
+            {isDelete ? 'Xóa mã khuyến mãi?' : isActivate ? 'Kích hoạt lại chiến dịch?' : 'Tạm ngưng chiến dịch?'}
           </h2>
           <button
             type="button"
@@ -35,10 +38,13 @@ function SuspendPromotionModal({ promotion, action = 'suspend', busy, error, onC
           </button>
         </header>
         <p className="text-sm leading-normal text-[#526575]">
-          {action === 'delete' ? 'Xóa mã ' : action === 'activate' ? 'Kích hoạt lại mã ' : 'Tạm ngưng mã '}
-          <strong>{promotion.code}</strong>?
+          {isDelete
+            ? <>Mã <strong className="font-bold">{promotion.code}</strong> sẽ bị xóa khỏi danh sách. Hành động này không thể hoàn tác.</>
+            : isActivate
+              ? <>Xác nhận kích hoạt lại mã <strong className="font-bold">{promotion.code}</strong>?</>
+              : <>Khách hàng sẽ không thể tiếp tục nhập mã <strong className="font-bold">{promotion.code}</strong> khi đặt phòng được nữa.</>}
         </p>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="text-sm text-[#D9534F]">{error}</p>}
         <div className="flex w-full flex-wrap items-center justify-end gap-4">
           <button
             type="button"
@@ -50,9 +56,11 @@ function SuspendPromotionModal({ promotion, action = 'suspend', busy, error, onC
           <button
             type="button"
             disabled={busy} onClick={onConfirm}
-            className="flex h-[35px] items-center justify-center rounded-lg bg-[#D9534F] px-4 py-2 text-sm font-bold text-white"
+            className={`flex h-[35px] items-center justify-center rounded-lg px-4 py-2 text-sm font-bold text-white ${
+              isDelete || !isActivate ? 'bg-[#D9534F]' : 'bg-[#2E8B57]'
+            } disabled:opacity-50`}
           >
-{busy ? 'Đang xử lý…' : action === 'delete' ? 'Xác nhận xóa' : action === 'activate' ? 'Kích hoạt' : 'Tạm ngưng'}
+            {busy ? 'Đang xử lý…' : isDelete ? 'Xác nhận xóa' : isActivate ? 'Kích hoạt' : 'Tạm ngưng'}
           </button>
         </div>
       </section>

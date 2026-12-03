@@ -27,4 +27,13 @@ const resolveBookingPromo = async (rawCode, conn) => {
   return reason ? { error: reason } : { promo };
 };
 
-module.exports = { CODE_PATTERN, normalizeCode, unusableReason, resolveBookingPromo };
+const resolvePromoCode = async (rawCode, now = nowString()) => {
+  const code = normalizeCode(rawCode);
+  if (code === '') return { promo: null };
+  if (!CODE_PATTERN.test(code)) return { error: 'Mã khuyến mãi không tồn tại' };
+  const promo = await PromotionModel.getByCode(code);
+  const reason = unusableReason(promo, now);
+  return reason ? { error: reason } : { promo };
+};
+
+module.exports = { CODE_PATTERN, normalizeCode, unusableReason, resolveBookingPromo, resolvePromoCode };
