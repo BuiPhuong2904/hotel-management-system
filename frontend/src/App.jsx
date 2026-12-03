@@ -21,6 +21,7 @@ import BookingInfoPage from './pages/BookingInfoPage';
 import BookingConfirmPage from './pages/BookingConfirmPage';
 import BookingSuccessPage from './pages/BookingSuccessPage';
 import MyBookingsPage from './pages/MyBookingsPage';
+import CustomerProfilePage from './pages/CustomerProfilePage';
 import { ROLES, STAFF_ROLES } from './utils/auth';
 
 function App() {
@@ -40,6 +41,9 @@ function App() {
         <Route path="/my-bookings" element={<MyBookingsPage />} />
         <Route path="/" element={<CustomerHomePage />} />
         <Route path="/customer" element={<CustomerHomePage />} />
+        <Route element={<ProtectedRoute roles={[ROLES.CUSTOMER]} />}>
+          <Route path="/profile" element={<CustomerProfilePage />} />
+        </Route>
 
         {/* Khu vực quản trị: Admin và Lễ tân */}
         <Route element={<ProtectedRoute roles={STAFF_ROLES} verifySession />}>

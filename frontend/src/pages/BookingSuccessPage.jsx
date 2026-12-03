@@ -1,26 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FiArrowLeft,
   FiArrowRight,
   FiCheck,
   FiCheckCircle,
-  FiChevronDown,
   FiCopy,
   FiFacebook,
   FiInstagram,
-  FiLogOut,
   FiMail,
   FiMapPin,
   FiMessageCircle,
   FiPhone,
   FiSend,
   FiStar,
-  FiUser,
   FiX,
 } from 'react-icons/fi';
 import { FaHotel } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import { logout as logoutSession } from '../services/authService';
+import CustomerNavbar from '../components/CustomerNavbar';
 import ToastNotification from '../components/ToastNotification';
 import { getCustomerUser } from '../utils/auth';
 
@@ -57,9 +55,7 @@ function getCustomer() {
 
 function BookingSuccessPage() {
   const [customer, setCustomer] = useState(getCustomer);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState(null);
-  const menuRef = useRef(null);
   const navigate = useNavigate();
   const [finalData] = useState(readBookingFinal);
   const booking = finalData?.booking;
@@ -68,25 +64,6 @@ function BookingSuccessPage() {
   const estimatedDiscount = Number(booking?.EstimatedDiscount || 0);
   const payableTotal = Math.max(0, estimatedTotal - estimatedDiscount);
   const bookingRooms = Array.isArray(booking?.Rooms) ? booking.Rooms : [];
-  const customerName = customer?.FullName || customer?.fullName || customer?.name
-    || customer?.Username || customer?.username || booking?.GuestName || '';
-  const customerInitials = customerName.trim().split(/\s+/).slice(-2).map((part) => part[0]).join('').toLocaleUpperCase('vi');
-
-  useEffect(() => {
-    const handleOutside = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false);
-    };
-    const handleEscape = (event) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, []);
-
   useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => setToast(null), 3000);
@@ -103,7 +80,6 @@ function BookingSuccessPage() {
     // Thu hồi token ở backend và xóa phiên đăng nhập
     logoutSession();
     setCustomer(null);
-    setMenuOpen(false);
     navigate('/');
   };
 
@@ -125,44 +101,7 @@ function BookingSuccessPage() {
 
   return (
     <div className="min-h-screen w-full bg-[#F7FBFF] font-['Open_Sans',sans-serif] text-[#526575]">
-      <header className="sticky top-0 z-40 border-b border-[#DCECF8] bg-white/95 shadow-[0_2px_5px_rgba(7,90,156,0.04)] backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-360 items-center justify-between gap-4 px-5 py-5.5 sm:px-8">
-          <Link to="/" className="flex shrink-0 items-center gap-2 text-[#075A9C]" aria-label="Grand Hotel - Trang chủ">
-            <FaHotel aria-hidden="true" className="h-5 w-5" />
-            <span className="text-[20px] leading-normal font-bold">Grand Hotel</span>
-          </Link>
-          <nav aria-label="Điều hướng chính" className="hidden items-center gap-8 lg:flex">
-            <Link to="/" className="text-sm font-semibold text-[#526575]">Trang chủ</Link>
-            <Link to="/rooms" className="text-sm font-bold text-[#0D8BEA]">Phòng nghỉ</Link>
-            <Link to="/#facilities" className="text-sm font-semibold text-[#526575]">Tiện ích</Link>
-            <Link to="/#about" className="text-sm font-semibold text-[#526575]">Về chúng tôi</Link>
-            <Link to="/#contact" className="text-sm font-semibold text-[#526575]">Liên hệ</Link>
-          </nav>
-          <div className="flex shrink-0 items-center gap-4">
-            {customer ? (
-              <div className="relative" ref={menuRef}>
-                <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="inline-flex min-h-12 items-center gap-2.5 rounded-full border border-[#DCECF8] bg-white px-3 text-sm font-semibold text-[#075A9C] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-xs font-bold text-[#075A9C]">{customerInitials}</span>
-                  <span className="hidden max-w-40 truncate sm:inline">{customerName}</span>
-                  <FiChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
-                </button>
-                {menuOpen && (
-                  <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-[#DCECF8] bg-white p-2 shadow-lg">
-                    <Link role="menuitem" to="/customer" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#526575] hover:bg-[#F7FBFF]"><FiUser />Thông tin tài khoản</Link>
-                    <Link role="menuitem" to="/my-bookings" onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm font-semibold text-[#526575] hover:bg-[#F7FBFF]">Lịch sử đặt phòng</Link>
-                    <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#526575] hover:bg-[#F7FBFF]"><FiLogOut />Đăng xuất</button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <Link to="/login" className="text-sm font-bold text-[#075A9C]">Đăng nhập</Link>
-            )}
-            <Link to="/rooms" className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">
-              Đặt phòng
-            </Link>
-          </div>
-        </div>
-      </header>
+      <CustomerNavbar customer={customer} onLogout={logout} />
 
       <main className="mx-auto w-full max-w-360 px-5 py-6 sm:px-8">
         {!booking ? (

@@ -1,4 +1,17 @@
 import apiClient from './apiClient';
+import { replaceToken, updateStoredUser } from '../utils/auth';
+
+export const updateMyProfile = async (payload) => {
+  const { data } = await apiClient.put('/users/me', payload);
+  updateStoredUser(data.data);
+  return data.data;
+};
+
+export const changeMyPassword = async (payload) => {
+  const { data } = await apiClient.put('/users/me/password', payload);
+  replaceToken(data.data.token);
+  return data.message;
+};
 
 /**
  * Danh sách tài khoản kèm số liệu tổng hợp.
