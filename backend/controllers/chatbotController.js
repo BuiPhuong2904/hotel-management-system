@@ -4,26 +4,24 @@ const ServiceModel = require('../models/serviceModel');
 const pricing = require('../utils/pricing');
 const rules = require('../utils/bookingRules');
 const gemini = require('../utils/gemini');
+const { createLimiter } = require('../utils/rateLimiter');
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY = 10;
 const MAX_TOOL_ROUNDS = 3;
 const MAX_NIGHTS = 30;
 const RATE_LIMIT_PER_MINUTE = 15;
+const chatRateLimiter = createLimiter({ windowMs: 60000, max: RATE_LIMIT_PER_MINUTE });
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 
-// ---------- Giới hạn số câu hỏi mỗi phút của mỗi tài khoản ----------
-const recentCalls = new Map();
-const isRateLimited = (userId) => {
-  const now = Date.now();
-  const calls = (recentCalls.get(userId) || []).filter((t) => now - t < 60000);
-  if (calls.length >= RATE_LIMIT_PER_MINUTE) {
-    recentCalls.set(userId, calls);
-    return true;
-  }
-  calls.push(now);
-  recentCalls.set(userId, calls);
+// ---------- Giới hạn số câu hỏi mỗi phút theo tài khoản hoặc địa chỉ IP ----------
+const isRateLimited = (req) => {
+  const identity = req.user
+    ? `user:${req.user.id}`
+    : `ip:${req.ip || (req.socket && req.socket.remoteAddress) || 'unknown'}`;
+  if (chatRateLimiter.isLimited(identity)) return true;
+  chatRateLimiter.hit(identity);
   return false;
 };
 
@@ -37,10 +35,10 @@ const TOOLS = [
           'Tìm số phòng còn trống theo từng loại phòng trong khoảng ngày khách muốn ở. ' +
           'Dùng khi khách hỏi còn phòng không.',
         parameters: {
-          type: 'object',
+          type: 'OBJECT',
           properties: {
-            checkIn: { type: 'string', description: 'Ngày nhận phòng, dạng YYYY-MM-DD' },
-            checkOut: { type: 'string', description: 'Ngày trả phòng, dạng YYYY-MM-DD' },
+            checkIn: { type: 'STRING', description: 'Ngày nhận phòng, dạng YYYY-MM-DD' },
+            checkOut: { type: 'STRING', description: 'Ngày trả phòng, dạng YYYY-MM-DD' },
           },
           required: ['checkIn', 'checkOut'],
         },
@@ -51,13 +49,13 @@ const TOOLS = [
           'Ước tính tiền phòng và tiền cọc tối thiểu khi đặt online cho MỘT phòng. ' +
           'Dùng khi khách hỏi giá cho số đêm / số khách cụ thể.',
         parameters: {
-          type: 'object',
+          type: 'OBJECT',
           properties: {
-            roomTypeId: { type: 'string', description: 'Mã loại phòng, ví dụ A, B, C' },
-            checkIn: { type: 'string', description: 'Ngày nhận phòng, dạng YYYY-MM-DD' },
-            checkOut: { type: 'string', description: 'Ngày trả phòng, dạng YYYY-MM-DD' },
-            guests: { type: 'integer', description: 'Số khách trong phòng' },
-            hasForeigner: { type: 'boolean', description: 'Có khách nước ngoài hay không' },
+            roomTypeId: { type: 'STRING', description: 'Mã loại phòng, ví dụ A, B, C' },
+            checkIn: { type: 'STRING', description: 'Ngày nhận phòng, dạng YYYY-MM-DD' },
+            checkOut: { type: 'STRING', description: 'Ngày trả phòng, dạng YYYY-MM-DD' },
+            guests: { type: 'INTEGER', description: 'Số khách trong phòng' },
+            hasForeigner: { type: 'BOOLEAN', description: 'Có khách nước ngoài hay không' },
           },
           required: ['roomTypeId', 'checkIn', 'checkOut', 'guests'],
         },
@@ -160,6 +158,7 @@ const buildSystemPrompt = async (settings) => {
 
   return [
     `Bạn là trợ lý ảo của ${hotel}, trả lời bằng tiếng Việt, ngắn gọn, thân thiện, lịch sự.`,
+    'Trình bày câu trả lời chuyên nghiệp, dễ đọc trên điện thoại bằng Markdown chuẩn: chia đoạn bằng dòng trống; dùng tiêu đề ngắn và danh sách khi có nhiều ý; chỉ in đậm tiêu đề, tên mục hoặc số liệu quan trọng, không in đậm cả đoạn. Có thể dùng tối đa 2 biểu tượng phù hợp trong một câu trả lời; không dùng bảng.',
     `Hôm nay là ${rules.todayString()} (dạng YYYY-MM-DD).`,
     'Chỉ trả lời các câu hỏi liên quan đến khách sạn: loại phòng, giá, dịch vụ, quy định, phòng trống, cách đặt phòng. ' +
       'Với chủ đề khác, lịch sự từ chối và mời khách hỏi về khách sạn.',
@@ -216,7 +215,7 @@ exports.chat = async (req, res) => {
     const history = readHistory(body.history);
     if (history.error) return fail(res, 400, history.error);
 
-    if (isRateLimited(req.user.id)) {
+    if (isRateLimited(req)) {
       return fail(res, 429, 'Bạn hỏi quá nhanh, vui lòng thử lại sau ít phút');
     }
 
@@ -260,14 +259,13 @@ exports.chat = async (req, res) => {
       data: { reply: 'Xin lỗi, mình chưa tra cứu được ngay lúc này. Bạn vui lòng thử lại hoặc liên hệ lễ tân nhé.' },
     });
   } catch (err) {
+    console.error('CHATBOT ERROR:', err.response?.data || err.message || err);
     if (err.code === 'GEMINI_RATE_LIMIT') {
       return fail(res, 429, 'Chatbot đang quá tải, vui lòng thử lại sau ít phút');
     }
     if (err.code === 'GEMINI_ERROR') {
-      console.error(err.message);
       return fail(res, 502, 'Chatbot tạm thời không phản hồi, vui lòng thử lại sau');
     }
-    console.error(err);
     return fail(res, 500, 'Lỗi máy chủ');
   }
 };
