@@ -12,6 +12,20 @@ body {
   background-color: #F7FBFF;
 }
 
+.chatbot-message-log {
+  scrollbar-color: #b7d8f1 transparent;
+  scrollbar-width: thin;
+}
+
+.chatbot-message-log::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chatbot-message-log::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: #b7d8f1;
+}
+
 #root {
   width: 100%;
   min-height: 100vh;
