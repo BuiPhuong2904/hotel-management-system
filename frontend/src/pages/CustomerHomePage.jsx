@@ -35,6 +35,8 @@ import {
 import { getCustomerUser } from '../utils/auth';
 import LanguageToggle from '../components/LanguageToggle';
 import { useLanguage } from '../context/useLanguage';
+import { useChatbot } from '../hooks/useChatbot';
+import ChatbotMessage, { ChatbotTypingIndicator } from '../components/ChatbotMessage';
 
 const createDate = (year, month, day) => new Date(year, month - 1, day);
 
@@ -222,61 +224,6 @@ function DatePickerPopover({
   );
 }
 
-const normalizeText = (value) =>
-  value
-    .toLocaleLowerCase('vi')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-
-const getChatReply = (question) => {
-  const normalized = normalizeText(question);
-
-  if (
-    normalized.includes('dat coc') ||
-    normalized.includes('phu thu') ||
-    normalized.includes('khach thu 3') ||
-    normalized.includes('quy dinh') ||
-    normalized.includes('quoc tich')
-  ) {
-    return 'Grand Hotel yêu cầu đặt cọc trước 30% tổng giá trị đặt phòng. Mỗi phòng tối đa 3 khách; khách thứ 3 phụ thu 25%. Khách nước ngoài áp dụng hệ số giá ×1.5.';
-  }
-
-  if (
-    normalized.includes('nuoc ngoai') ||
-    normalized.includes('quoc te') ||
-    normalized.includes('quoc tich')
-  ) {
-    return 'Khách nước ngoài áp dụng hệ số giá ×1.5. Mỗi phòng tối đa 3 khách, khách thứ 3 phụ thu 25% và đặt cọc trước 30% tổng giá trị đặt phòng.';
-  }
-
-  if (
-    normalized.includes('4 khach') ||
-    normalized.includes('bon khach') ||
-    normalized.includes('suc chua') ||
-    normalized.includes('may nguoi')
-  ) {
-    return 'Mỗi phòng phục vụ tối đa 3 khách. Với 4 khách, quý khách nên đặt 2 phòng để đảm bảo tiện nghi; giá từ 150.000 VND/phòng/đêm (Loại A), 170.000 VND (Loại B) và 200.000 VND (Loại C).';
-  }
-
-  if (
-    normalized.includes('gia') ||
-    normalized.includes('phong loai') ||
-    normalized.includes('bao nhieu tien')
-  ) {
-    return 'Giá mỗi đêm: Phòng loại A 150.000 VND, Phòng loại B 170.000 VND và Phòng loại C 200.000 VND. Mức giá khách nước ngoài áp dụng hệ số ×1.5.';
-  }
-
-  if (
-    normalized.includes('xin chao') ||
-    normalized.includes('chao') ||
-    normalized.includes('hello')
-  ) {
-    return 'Dạ em chào quý khách! Em có thể giúp quý khách tìm phòng ưng ý, kiểm tra giá tốt nhất hoặc tư vấn dịch vụ tiện ích ngay nhé!';
-  }
-
-  return 'Dạ, em sẵn sàng hỗ trợ quý khách. Quý khách có thể hỏi về giá phòng, sức chứa, phụ thu khách thứ 3, đặt cọc hoặc quy định dành cho khách nước ngoài ạ.';
-};
-
 function CustomerHomePage() {
   const { t } = useLanguage();
   const [toast, setToast] = useState(null);
@@ -301,14 +248,13 @@ function CustomerHomePage() {
   const [isChatHovered, setIsChatHovered] = useState(false);
   const [greetingDismissed, setGreetingDismissed] = useState(false);
   const [chatInput, setChatInput] = useState('');
-  const [messages, setMessages] = useState([
-    {
-      id: 0,
-      sender: 'bot',
-      text: 'Dạ em chào quý khách! Em có thể giúp quý khách tìm phòng ưng ý, kiểm tra giá tốt nhất hoặc tư vấn dịch vụ tiện ích ngay nhé!',
-    },
-  ]);
-  const messageId = useRef(1);
+  const {
+    messages,
+    isSending,
+    sendText: requestChatbotReply,
+  } = useChatbot(
+    'Dạ em chào quý khách! Em có thể giúp quý khách tìm phòng ưng ý, kiểm tra giá tốt nhất hoặc tư vấn dịch vụ tiện ích ngay nhé!',
+  );
   const checkInRef = useRef(null);
   const checkOutRef = useRef(null);
   const accountRef = useRef(null);
@@ -472,15 +418,9 @@ function CustomerHomePage() {
 
   const sendChatMessage = (message) => {
     const text = message.trim();
-    if (!text) {
-      return;
-    }
-    setMessages((currentMessages) => [
-      ...currentMessages,
-      { id: messageId.current++, sender: 'user', text },
-      { id: messageId.current++, sender: 'bot', text: getChatReply(text) },
-    ]);
+    if (!text || isSending) return;
     setChatInput('');
+    void requestChatbotReply(text);
   };
 
   const handleLogout = () => {
@@ -1164,7 +1104,7 @@ function CustomerHomePage() {
         {chatOpen ? (
           <section
             aria-label={t('Trợ lý AI Grand Hotel')}
-            className="mb-4 flex h-130 w-95 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#DCECF8] bg-white shadow-2xl"
+            className="mb-4 flex h-[min(34rem,calc(100dvh-4.5rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#DCECF8] bg-white shadow-2xl ring-1 ring-slate-900/5"
           >
             <header className="flex items-center gap-3 bg-linear-to-r from-[#0D8BEA] to-[#075A9C] p-4 text-white">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white">
@@ -1194,26 +1134,12 @@ function CustomerHomePage() {
             <div
               role="log"
               aria-live="polite"
-              className="flex-1 space-y-3 overflow-y-auto bg-[#F7FBFF] p-4"
+              className="chatbot-message-log flex-1 space-y-4 overflow-y-auto bg-gradient-to-b from-[#F4F9FF] to-white p-4 sm:p-5"
             >
               {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`flex ${
-                    message.sender === 'user' ? 'justify-end' : 'justify-start'
-                  }`}
-                >
-                  <p
-                    className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                      message.sender === 'user'
-                        ? 'rounded-br-md bg-[#0D8BEA] text-white'
-                        : 'rounded-bl-md border border-[#DCECF8] bg-white text-[#526575]'
-                    }`}
-                  >
-                    {t(message.text)}
-                  </p>
-                </div>
+                <ChatbotMessage key={message.id} message={message} t={t} />
               ))}
+              {isSending && <ChatbotTypingIndicator label={t('Đang trả lời...')} />}
               {messages.length === 1 && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {[
@@ -1251,7 +1177,7 @@ function CustomerHomePage() {
               <button
                 type="submit"
                 aria-label={t('Gửi tin nhắn')}
-                disabled={!chatInput.trim()}
+                disabled={!chatInput.trim() || isSending}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0D8BEA] text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FiSend aria-hidden="true" className="h-4 w-4" />

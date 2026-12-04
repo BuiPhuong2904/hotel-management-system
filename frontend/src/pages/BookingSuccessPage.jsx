@@ -22,6 +22,8 @@ import CustomerNavbar from '../components/CustomerNavbar';
 import ToastNotification from '../components/ToastNotification';
 import { getCustomerUser } from '../utils/auth';
 import { useLanguage } from '../context/useLanguage';
+import { useChatbot } from '../hooks/useChatbot';
+import ChatbotMessage, { ChatbotTypingIndicator } from '../components/ChatbotMessage';
 
 function readBookingFinal() {
   const value = sessionStorage.getItem('bookingFinal');
@@ -259,22 +261,24 @@ function FloatingAiChatbot() {
   const [hovered, setHovered] = useState(false);
   const [greetingDismissed, setGreetingDismissed] = useState(false);
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState([{ id: 0, sender: 'bot', text: 'Dạ em chào quý khách! Em có thể hỗ trợ tìm phòng, kiểm tra giá hoặc tư vấn quy định lưu trú.' }]);
+  const { messages, isSending, sendText: requestChatbotReply } = useChatbot(
+    'Dạ em chào quý khách! Em có thể hỗ trợ tìm phòng, kiểm tra giá hoặc tư vấn quy định lưu trú.',
+  );
 
   const sendText = (text) => {
     const message = text.trim();
-    if (!message) return;
-    setMessages((items) => [...items, { id: items.length, sender: 'user', text: message }, { id: items.length + 1, sender: 'bot', text: 'Mỗi phòng phục vụ tối đa 3 khách. Giá phòng được tính theo số đêm, phụ thu khách thứ 3 và khách nước ngoài.' }]);
+    if (!message || isSending) return;
     setInput('');
+    void requestChatbotReply(message);
   };
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end sm:right-8" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
       {open && (
-        <section aria-label={t('Trợ lý AI Grand Hotel')} className="mb-4 flex h-130 w-95 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#DCECF8] bg-white shadow-2xl">
+        <section aria-label={t('Trợ lý AI Grand Hotel')} className="mb-4 flex h-[min(34rem,calc(100dvh-4.5rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#DCECF8] bg-white shadow-2xl ring-1 ring-slate-900/5">
           <header className="flex items-center gap-3 bg-linear-to-r from-[#0D8BEA] to-[#075A9C] p-4 text-white"><img src="/images/chatbot-mascot.png" alt="" className="h-10 w-10 rounded-full bg-white object-contain" /><div className="min-w-0 flex-1"><h2 className="text-sm font-bold">{t('Trợ lý AI Grand Hotel')}</h2><p className="text-[11px] text-blue-50">{t('Trực tuyến • Hỗ trợ 24/7')}</p></div><button type="button" aria-label={t('Đóng cửa sổ chat')} onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15"><FiX /></button></header>
-          <div role="log" aria-live="polite" className="flex-1 space-y-3 overflow-y-auto bg-[#F7FBFF] p-4">{messages.map((message) => <div key={message.id} className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}><p className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${message.sender === 'user' ? 'bg-[#0D8BEA] text-white' : 'border border-[#DCECF8] bg-white text-[#526575]'}`}>{message.sender === 'bot' ? t(message.text) : message.text}</p></div>)}</div>
-          <form onSubmit={(event) => { event.preventDefault(); sendText(input); }} className="flex items-center gap-2 border-t border-[#DCECF8] bg-white p-3"><input aria-label={t('Nhập tin nhắn')} value={input} onChange={(event) => setInput(event.target.value)} placeholder={t('Nhập câu hỏi của bạn...')} className="h-10 min-w-0 flex-1 rounded-lg border border-[#DCECF8] px-3 text-sm outline-none focus:border-[#0D8BEA]" /><button type="submit" aria-label={t('Gửi tin nhắn')} disabled={!input.trim()} className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0D8BEA] text-white disabled:opacity-50"><FiSend /></button></form>
+          <div role="log" aria-live="polite" className="chatbot-message-log flex-1 space-y-4 overflow-y-auto bg-gradient-to-b from-[#F4F9FF] to-white p-4 sm:p-5">{messages.map((message) => <ChatbotMessage key={message.id} message={message} t={t} />)}{isSending && <ChatbotTypingIndicator label={t('Đang trả lời...')} />}</div>
+          <form onSubmit={(event) => { event.preventDefault(); sendText(input); }} className="flex items-center gap-2 border-t border-[#DCECF8] bg-white p-3"><input aria-label={t('Nhập tin nhắn')} value={input} onChange={(event) => setInput(event.target.value)} placeholder={t('Nhập câu hỏi của bạn...')} className="h-10 min-w-0 flex-1 rounded-lg border border-[#DCECF8] px-3 text-sm outline-none focus:border-[#0D8BEA]" /><button type="submit" aria-label={t('Gửi tin nhắn')} disabled={!input.trim() || isSending} className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0D8BEA] text-white disabled:opacity-50"><FiSend /></button></form>
         </section>
       )}
       {!open && hovered && !greetingDismissed && (
