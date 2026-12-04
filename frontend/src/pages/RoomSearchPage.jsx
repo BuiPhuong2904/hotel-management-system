@@ -573,9 +573,14 @@ function FloatingAiChatbot() {
             setOpen(true);
             setIsHovered(false);
           }}
-          className="relative flex h-24 w-24 cursor-pointer items-center justify-center bg-transparent transition-transform duration-300 hover:scale-105"
+          className="chatbot-trigger relative flex h-24 w-24 cursor-pointer items-center justify-center bg-transparent"
         >
-          <img src="/images/chatbot-mascot.png" alt={t('Linh vật robot Grand Hotel')} className="h-24 w-24 object-contain drop-shadow-xl" />
+          <span aria-hidden="true" className="chatbot-sparkle chatbot-sparkle-one">✦</span>
+          <span aria-hidden="true" className="chatbot-sparkle chatbot-sparkle-two">✦</span>
+          <span aria-hidden="true" className="chatbot-sparkle chatbot-sparkle-three">✦</span>
+          <span aria-hidden="true" className="chatbot-antenna-glow" />
+          <img src="/images/chatbot-mascot.png" alt={t('Linh vật robot Grand Hotel')} className="chatbot-mascot h-24 w-24 object-contain drop-shadow-xl" />
+          <span aria-hidden="true" className="chatbot-online-indicator" />
         </button>
       )}
     </div>

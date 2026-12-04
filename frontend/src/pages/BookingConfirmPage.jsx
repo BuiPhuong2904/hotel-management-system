@@ -508,7 +508,7 @@ function FloatingAiChatbot() {
         </section>
       )}
       {!open && hovered && <span className="absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">{t('Bấm để chat với Trợ lý Grand Hotel')}</span>}
-      {!open && <button type="button" aria-label={t('Mở Trợ lý AI Grand Hotel')} onClick={() => setOpen(true)} className="relative flex h-24 w-24 items-center justify-center bg-transparent transition-transform duration-300 hover:scale-105"><img src="/images/chatbot-mascot.png" alt={t('Linh vật robot Grand Hotel')} className="h-24 w-24 object-contain drop-shadow-xl" /></button>}
+      {!open && <button type="button" aria-label={t('Mở Trợ lý AI Grand Hotel')} onClick={() => setOpen(true)} className="chatbot-trigger relative flex h-24 w-24 items-center justify-center bg-transparent"><span aria-hidden="true" className="chatbot-sparkle chatbot-sparkle-one">✦</span><span aria-hidden="true" className="chatbot-sparkle chatbot-sparkle-two">✦</span><span aria-hidden="true" className="chatbot-sparkle chatbot-sparkle-three">✦</span><span aria-hidden="true" className="chatbot-antenna-glow" /><img src="/images/chatbot-mascot.png" alt={t('Linh vật robot Grand Hotel')} className="chatbot-mascot h-24 w-24 object-contain drop-shadow-xl" /><span aria-hidden="true" className="chatbot-online-indicator" /></button>}
     </div>
   );
 }
