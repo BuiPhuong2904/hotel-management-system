@@ -395,14 +395,15 @@ function CustomerHeader({ checkIn, checkOut, guests }) {
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
+                aria-label={name}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
                 onClick={() => setMenuOpen((isOpen) => !isOpen)}
                 className="inline-flex h-10 max-w-48 items-center gap-2 rounded-full border border-[#DCECF8] bg-white px-2.5 text-sm font-semibold text-[#075A9C] sm:max-w-56"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-xs font-bold text-[#075A9C]">{initials}</span>
-                <span className="truncate">{name}</span>
-                <FiChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span className="hidden truncate sm:inline">{name}</span>
+                <FiChevronDown aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block" />
               </button>
               {menuOpen && (
                 <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-[#DCECF8] bg-white p-1.5 shadow-xl">

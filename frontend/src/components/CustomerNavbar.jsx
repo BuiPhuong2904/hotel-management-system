@@ -58,6 +58,7 @@ function CustomerNavbar({ customer, onLogout }) {
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
+                aria-label={customerName}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
@@ -66,8 +67,8 @@ function CustomerNavbar({ customer, onLogout }) {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-xs font-bold text-[#075A9C]">
                   {customerInitials}
                 </span>
-                <span className="max-w-14 truncate sm:max-w-40">{customerName}</span>
-                <FiChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span className="hidden max-w-40 truncate sm:inline">{customerName}</span>
+                <FiChevronDown aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block" />
               </button>
               {menuOpen && (
                 <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-[#DCECF8] bg-white p-2 shadow-lg">

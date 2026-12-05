@@ -198,7 +198,7 @@ function BookingConfirmPage() {
   return (
     <div className="min-h-screen w-full bg-[#F7FBFF] font-['Open_Sans',sans-serif] text-[#526575]">
       <header className="sticky top-0 z-40 border-b border-[#DCECF8] bg-white/95 shadow-[0_2px_5px_rgba(7,90,156,0.04)] backdrop-blur-xl">
-        <div className="mx-auto flex h-20 w-full max-w-360 items-center justify-between gap-4 px-8">
+        <div className="mx-auto flex h-20 w-full max-w-360 items-center justify-between gap-2 px-2 sm:gap-4 sm:px-8">
           <Link to="/" className="flex shrink-0 items-center gap-2 text-[#075A9C]" aria-label={t('Grand Hotel - Trang chủ')}>
             <FaHotel aria-hidden="true" className="h-5 w-5" />
             <span className="text-[20px] leading-normal font-bold">Grand Hotel</span>
@@ -214,10 +214,10 @@ function BookingConfirmPage() {
             <LanguageToggle />
             {customer ? (
               <div className="relative" ref={menuRef}>
-                <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="inline-flex h-12 max-w-56 items-center gap-2.5 rounded-full border border-[#DCECF8] bg-white px-3 text-[14px] font-semibold text-[#075A9C] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                <button type="button" aria-label={customerName} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="inline-flex h-12 max-w-56 items-center gap-2.5 rounded-full border border-[#DCECF8] bg-white px-3 text-[14px] font-semibold text-[#075A9C] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-xs font-bold text-[#075A9C]">{customerInitials}</span>
-                  <span className="truncate">{customerName}</span>
-                  <FiChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span className="hidden truncate sm:inline">{customerName}</span>
+                  <FiChevronDown aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block" />
                 </button>
                 {menuOpen && (
                   <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-[#DCECF8] bg-white p-1.5 shadow-xl">
@@ -229,7 +229,7 @@ function BookingConfirmPage() {
             ) : (
               <Link to="/login" className="inline-flex h-10 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F7FBFF] px-4 text-sm font-bold text-[#526575]">{t('Đăng nhập')}</Link>
             )}
-            <Link to="/rooms" className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0D8BEA] px-5 text-sm font-bold text-white">{t('Đặt phòng')}</Link>
+            <Link to="/rooms" className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0D8BEA] px-2 text-sm font-bold text-white sm:px-5">{t('Đặt phòng')}</Link>
           </div>
         </div>
       </header>

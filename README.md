@@ -33,6 +33,7 @@
 - **Lịch sử đặt phòng (`/my-bookings`)**: Theo dõi trạng thái đơn (`Pending`, `Confirmed`, `CheckedIn`, `Completed`, `Cancelled`), xem chi tiết và hủy đơn khi đủ điều kiện.
 - **Hồ sơ cá nhân (`/profile`)**: Xem, cập nhật thông tin cá nhân (Họ tên, SĐT, Email) và đổi mật khẩu tài khoản đang đăng nhập.
 - **Xác thực (`/login`, `/register`, `/forgot-password`)**: Đăng ký tài khoản mới, đăng nhập JWT và khôi phục mật khẩu bằng mã OTP gửi qua email thật.
+- **Trợ lý AI tư vấn 24/7 (Chatbot AI)**: Tích hợp Google Gemini (Flash) hỗ trợ khách hàng hỏi đáp trực tiếp về giá phòng, tình trạng phòng trống, dịch vụ và quy định khách sạn ngay trên các trang Cổng Khách hàng.
 - **Đa ngôn ngữ (VI | EN)**: Chuyển đổi trực tiếp giao diện Tiếng Việt / Tiếng Anh trên toàn bộ Cổng Khách hàng, tự động lưu lựa chọn qua `localStorage` và đồng bộ định dạng tiền tệ (`VNĐ` / `VND`).
 
 ### Phân hệ Lễ tân (Staff / Reception)
@@ -82,6 +83,7 @@
 | **Cơ sở dữ liệu** | MySQL (`mysql2/promise`) | Lưu trữ dữ liệu quan hệ, transaction an toàn và SQL migrations |
 | **Tài liệu & Mail** | PDF Generator, Nodemailer (SMTP) | Xuất hóa đơn PDF và gửi email tự động |
 | **Kiểm thử** | Node Test Runner, ESLint, Playwright | Unit test backend, kiểm tra lint/build và E2E regression test |
+| **AI / Chatbot** | Google Gemini API (Gemini Flash) | Trợ lý ảo tư vấn phòng, giá và dịch vụ khách sạn theo dữ liệu thực tế |
 
 ---
 
@@ -92,7 +94,7 @@
 | **Công Thảo** | Authentication & User Management (JWT, RBAC, Quên mật khẩu OTP, CRUD Khách hàng & Nhân viên, Khóa/Mở khóa tài khoản) | Hoàn thành |
 | **Hải Đăng** | Room Management & System Configuration (CRUD Phòng & Hạng phòng, Quản lý Khuyến mãi, Cấu hình hệ thống `Settings`) | Hoàn thành |
 | **Thanh Mai** | Booking & Reception Management (Đặt phòng trực tiếp/trực tuyến, Lịch Timeline, Check-in/Check-out, Khách lưu trú, Hóa đơn VAT động, PDF & Email) | Hoàn thành |
-| **Tuyết Nhi** | Service Management (CRUD Danh mục dịch vụ, Dịch vụ phát sinh theo phòng/booking, Chatbot AI tư vấn) | Hoàn thành CRUD Dịch vụ & Phát sinh *(Chatbot AI đang chờ tích hợp)* |
+| **Tuyết Nhi** | Service Management (CRUD Danh mục dịch vụ, Dịch vụ phát sinh theo phòng/booking, Chatbot AI tư vấn) | Hoàn thành |
 | **Bích Phương** | Dashboard, Reporting & Customer Portal (Dashboard KPI, Báo cáo doanh thu, Trang chủ khách hàng, Tìm & Đặt phòng online, Lịch sử đặt phòng, Hồ sơ `/profile`, đa ngôn ngữ VI/EN) | Hoàn thành |
 
 ---
@@ -168,6 +170,7 @@ hotel-management-system/
 | `/api/v1/service-usages` | Ghi nhận, cập nhật và hủy dịch vụ phát sinh theo booking/phòng |
 | `/api/v1/invoices` | Preview hóa đơn, lập hóa đơn & thanh toán, xuất file PDF, gửi email hóa đơn |
 | `/api/v1/dashboard` & `/api/v1/reports` | Thống kê KPI tổng quan và báo cáo doanh thu chi tiết |
+| `/api/v1/chatbot` | Endpoint công khai xử lý hội thoại với Trợ lý AI Grand Hotel (Gemini) |
 
 ---
 
@@ -210,6 +213,9 @@ SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=your_email@gmail.com
 SMTP_PASS=your_gmail_app_password
+
+# Cấu hình Google Gemini (cho tính năng Chatbot AI)
+GEMINI_API_KEY=your_gemini_api_key
 ```
 
 ### Bước 4: Khởi tạo cơ sở dữ liệu

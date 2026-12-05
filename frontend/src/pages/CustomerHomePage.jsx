@@ -479,6 +479,7 @@ function CustomerHomePage() {
               <div className="relative" ref={accountRef}>
                 <button
                   type="button"
+                  aria-label={customerName}
                   aria-expanded={accountMenuOpen}
                   aria-haspopup="menu"
                   onClick={() => setAccountMenuOpen((isOpen) => !isOpen)}
@@ -487,8 +488,8 @@ function CustomerHomePage() {
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-xs font-bold text-[#075A9C]">
                     {customerInitials}
                   </span>
-                  <span className="truncate">{customerName}</span>
-                  <FiChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span className="hidden truncate sm:inline">{customerName}</span>
+                  <FiChevronDown aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block" />
                 </button>
                 {accountMenuOpen && (
                   <div
