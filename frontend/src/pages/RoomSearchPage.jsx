@@ -27,6 +27,7 @@ import {
   formatDateForApi,
   formatDateForUi,
   getAvailableRooms,
+  getBookingSettings,
   getDefaultSearchDates,
   getPublicRoomTypes,
   parseUiDate,
@@ -90,7 +91,7 @@ const roomFacilities = [
 
 const policies = [
   'Quy chế lưu trú khách sạn',
-  'Chính sách đặt cọc 30%',
+  'Chính sách đặt cọc',
   'Quy định phụ thu khách & Quốc tịch',
   'Bảo mật thông tin khách hàng',
 ];
@@ -600,6 +601,7 @@ function RoomSearchResults({ initialSearch }) {
   const [maxPrice, setMaxPrice] = useState(initialSearch.maxPrice);
   const [selectedRooms, setSelectedRooms] = useState(readStoredRoomSelection);
   const [detailRoom, setDetailRoom] = useState(null);
+  const [minDepositRate, setMinDepositRate] = useState(null);
   const [toast, setToast] = useState(null);
   const toastTimeout = useRef(null);
   const requestKey = `${formatDateForApi(initialSearch.checkIn)}|${formatDateForApi(initialSearch.checkOut)}|${refreshCount}`;
@@ -610,6 +612,17 @@ function RoomSearchResults({ initialSearch }) {
     guests !== initialSearch.guests;
 
   useEffect(() => () => window.clearTimeout(toastTimeout.current), []);
+
+  // Cài đặt chỉ đọc được khi đã đăng nhập; khách vãng lai xem tiền cọc ở bước sau
+  useEffect(() => {
+    if (!getCustomer()) return;
+    getBookingSettings({ skipAuthRedirect: true })
+      .then((settings) => {
+        const rate = Number(settings.find((row) => row.SettingKey === 'MinDepositRateOnline')?.SettingValue);
+        if (Number.isFinite(rate)) setMinDepositRate(rate);
+      })
+      .catch((error) => console.error('Không tải được tỷ lệ cọc tối thiểu.', error));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -1040,7 +1053,9 @@ function RoomSearchResults({ initialSearch }) {
               )}
               <div className="space-y-3 border-t border-[#DCECF8] pt-4 text-[14px] leading-normal">
                 <div className="flex justify-between gap-2 text-[#526575]"><span>{t('Tổng tiền phòng:')}</span><strong className="text-[#526575]">{formatPrice(total)}</strong></div>
-                <div className="flex items-baseline justify-between gap-2 text-[#526575]"><span>{t('Cọc tối thiểu (30%):')}</span><strong className="text-[18px] leading-4.5 text-[#0D8BEA]">{formatPrice(Math.round(total * 0.3))}</strong></div>
+                {minDepositRate !== null && (
+                  <div className="flex items-baseline justify-between gap-2 text-[#526575]"><span>{t('Cọc tối thiểu ({{count}}%):', { count: Math.round(minDepositRate * 100) })}</span><strong className="text-[18px] leading-4.5 text-[#0D8BEA]">{formatPrice(Math.ceil(Math.round(total * minDepositRate * 100) / 100))}</strong></div>
+                )}
                 <p className="pt-1 text-[12px] leading-normal text-[#526575]">{t('* Chưa bao gồm phụ thu 25% khách thứ 3 hoặc hệ số 1.5 khách nước ngoài (nếu có).')}</p>
               </div>
               <button type="button" disabled={!capacityAvailable || isLoading || isSearchDirty} onClick={continueBooking} className="mt-4 inline-flex h-11 cursor-pointer w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D8BEA] px-4 py-3 text-[14px] leading-normal font-bold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_4px_6px_-2px_rgba(0,0,0,0.10)] hover:bg-[#0878CC] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#94A3B8]">

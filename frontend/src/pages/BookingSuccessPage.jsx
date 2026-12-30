@@ -90,7 +90,7 @@ function BookingSuccessPage() {
   const steps = [
     [t('BƯỚC 1 • HOÀN THÀNH'), t('Chọn phòng & Ngày nghỉ')],
     [t('BƯỚC 2 • HOÀN THÀNH'), t('Thông tin & Khách lưu trú')],
-    [t('BƯỚC 3 • HOÀN THÀNH'), t('Xác nhận & Đặt cọc 30%')],
+    [t('BƯỚC 3 • HOÀN THÀNH'), t('Xác nhận & Đặt cọc')],
     [t('BƯỚC 4 • HOÀN THÀNH'), t('Hoàn tất lưu trú & Nhận phòng')],
   ];
 
@@ -235,7 +235,7 @@ function BookingSuccessPage() {
 
 function CustomerFooter() {
   const { t } = useLanguage();
-  const policies = ['Quy chế lưu trú khách sạn', 'Chính sách đặt cọc 30%', 'Quy định phụ thu khách & Quốc tịch', 'Bảo mật thông tin khách hàng'];
+  const policies = ['Quy chế lưu trú khách sạn', 'Chính sách đặt cọc', 'Quy định phụ thu khách & Quốc tịch', 'Bảo mật thông tin khách hàng'];
   return (
     <footer id="contact" className="border-t border-[#DCECF8] bg-white px-5 pb-8 pt-8 sm:px-8">
       <div className="mx-auto max-w-344">

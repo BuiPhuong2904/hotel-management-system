@@ -45,7 +45,7 @@ const round2 = (value) => Math.round(value * 100) / 100;
 
 const policies = [
   'Quy chế lưu trú khách sạn',
-  'Chính sách đặt cọc 30%',
+  'Chính sách đặt cọc',
   'Quy định phụ thu khách & Quốc tịch',
   'Bảo mật thông tin khách hàng',
 ];
@@ -300,7 +300,7 @@ function BookingInfoPage() {
             {[
               { circle: '✓', title: t('BƯỚC 1 • HOÀN THÀNH'), label: t('Chọn phòng & Ngày nghỉ'), state: 'done' },
               { circle: '02', title: t('BƯỚC 2 • ĐANG THỰC HIỆN'), label: t('Thông tin Khách lưu trú'), state: 'active' },
-              { circle: '03', title: t('BƯỚC 3'), label: t('Xác nhận & Đặt cọc 30%'), state: 'todo' },
+              { circle: '03', title: t('BƯỚC 3'), label: t('Xác nhận & Đặt cọc'), state: 'todo' },
               { circle: '04', title: t('BƯỚC 4'), label: t('Hoàn tất lưu trú & Nhận phòng'), state: 'todo' },
             ].map((step, index) => (
               <div key={step.title} className={`flex items-center ${index < 3 ? 'flex-1' : 'shrink-0'}`}>

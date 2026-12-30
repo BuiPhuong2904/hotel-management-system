@@ -561,7 +561,7 @@ function BookingCard({
 
 function CustomerFooter() {
   const { t } = useLanguage();
-  const policies = ['Quy chế lưu trú khách sạn', 'Chính sách đặt cọc 30%', 'Quy định phụ thu khách & Quốc tịch', 'Bảo mật thông tin khách hàng'];
+  const policies = ['Quy chế lưu trú khách sạn', 'Chính sách đặt cọc', 'Quy định phụ thu khách & Quốc tịch', 'Bảo mật thông tin khách hàng'];
   return (
     <footer id="contact" className="border-t border-[#DCECF8] bg-white px-5 pt-8 pb-8 sm:px-8">
       <div className="mx-auto max-w-344">

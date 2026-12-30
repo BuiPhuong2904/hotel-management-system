@@ -105,8 +105,8 @@ export async function getPublicServices() {
   return getResponseData(await apiClient.get('/services'));
 }
 
-export async function getBookingSettings() {
-  return getResponseData(await apiClient.get('/settings', getAuthConfig()));
+export async function getBookingSettings(config = {}) {
+  return getResponseData(await apiClient.get('/settings', { ...getAuthConfig(), ...config }));
 }
 
 export async function createOnlineBooking(payload) {

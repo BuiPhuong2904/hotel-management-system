@@ -129,7 +129,7 @@ const navigation = [
 
 const policies = [
   'Quy chế lưu trú khách sạn',
-  'Chính sách đặt cọc 30%',
+  'Chính sách đặt cọc',
   'Quy định phụ thu khách & Quốc tịch',
   'Bảo mật thông tin khách hàng',
 ];

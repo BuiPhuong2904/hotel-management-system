@@ -5,14 +5,12 @@ import {
   FiPrinter,
   FiRefreshCw,
   FiSliders,
-  FiTrendingUp,
 } from 'react-icons/fi';
 import {
   Bar,
   CartesianGrid,
   ComposedChart,
   Cell,
-  Line,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -43,12 +41,6 @@ const ROOM_PRESENTATION = {
     color: '#2E8B57',
   },
 };
-
-// Static UI - DB không lưu: historical occupancy percentages shown on the chart.
-const OCCUPANCY_RATES = [60, 70, 82, 75, 42];
-// Static UI - DB không lưu: sample growth insight retained from the original design.
-const GROWTH_NOTE =
-  'Tốc độ tăng trưởng thu đạt đỉnh điểm vào Tuần 3 (+25.5%) nhờ hội nghị du lịch thương vụ.';
 
 const EMPTY_REPORT = {
   roomRevenue: 0,
@@ -109,17 +101,14 @@ function KpiCard({ label, value, detail, color }) {
 }
 
 function ChartTooltip({ active, payload, label }) {
-  const visiblePayload = payload?.filter(
-    (item) => item.dataKey !== 'rate' || Number.isFinite(Number(item.value)),
-  );
-  if (!active || !visiblePayload?.length) return null;
+  if (!active || !payload?.length) return null;
 
   return (
     <div className="rounded-lg border border-[#DCECF8] bg-white p-3 text-xs shadow-lg">
       <p className="mb-1 font-bold text-[#075A9C]">{label}</p>
-      {visiblePayload.map((item) => (
+      {payload.map((item) => (
         <p key={item.dataKey} style={{ color: item.color }}>
-          {item.name}: {item.dataKey === 'rate' ? `${item.value}%` : formatMoney(item.value)}
+          {item.name}: {formatMoney(item.value)}
         </p>
       ))}
     </div>
@@ -252,11 +241,10 @@ function ReportPage() {
         : `Đơn giá định mức: ${rateLabel}`,
     };
   });
-  const weeklyData = data.weeklyBreakdown.map((week, index) => ({
+  const weeklyData = data.weeklyBreakdown.map((week) => ({
     name: week.label,
     room: toNumber(week.roomRevenue),
     service: toNumber(week.serviceRevenue),
-    rate: OCCUPANCY_RATES[index],
   }));
   const axisMaximum = getAxisMaximum(
     Math.max(
@@ -325,7 +313,7 @@ function ReportPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Static UI - DB không lưu: retained growth note and financial-reconciliation copy.
+  // Static UI - DB không lưu: financial-reconciliation copy.
   return (
     <div className="-mt-2 flex w-full min-w-0 flex-col gap-4">
       <section
@@ -462,10 +450,6 @@ function ReportPage() {
                 <span className="h-2.5 w-2.5 rounded-full bg-[#FFC542]" />
                 Dịch vụ phát sinh
               </span>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="h-0.5 w-4 bg-[#075A9C]" />
-                Tỷ lệ lấp đầy
-              </span>
             </div>
           </div>
 
@@ -493,12 +477,6 @@ function ReportPage() {
                   axisLine={false}
                   width={48}
                 />
-                <YAxis
-                  yAxisId="rate"
-                  orientation="right"
-                  domain={[0, 100]}
-                  hide
-                />
                 <Tooltip content={<ChartTooltip />} />
                 <Bar
                   yAxisId="revenue"
@@ -516,25 +494,11 @@ function ReportPage() {
                   fill="#FFC542"
                   radius={[5, 5, 0, 0]}
                 />
-                <Line
-                  yAxisId="rate"
-                  dataKey="rate"
-                  name="Tỷ lệ lấp đầy"
-                  type="monotone"
-                  stroke="#075A9C"
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E8F5FF] pt-3 text-xs text-[#64748B]">
-            <p className="flex items-center gap-1.5">
-              <FiTrendingUp aria-hidden="true" className="h-3.5 w-3.5 text-[#2E8B57]" />
-              {GROWTH_NOTE}
-            </p>
+          <div className="mt-3 flex justify-end border-t border-[#E8F5FF] pt-3 text-xs text-[#64748B]">
             <span className="whitespace-nowrap">Đơn vị: VNĐ</span>
           </div>
         </article>

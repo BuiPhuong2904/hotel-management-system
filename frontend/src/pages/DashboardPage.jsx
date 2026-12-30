@@ -29,27 +29,8 @@ const staticMetricNotes = {
   available: 'Sẵn sàng đón khách',
   cleaning: 'Đang xử lý',
   checkOut: 'Đã thanh toán',
-  revenue: '+14.2% (so với tuần trước)',
+  revenue: 'Tổng đã thu',
 };
-
-// Static UI - DB không lưu
-const alerts = [
-  {
-    title: 'Phòng 204 yêu cầu dọn phòng khẩn',
-    description: 'Khách VIP gọi bổ sung khăn tắm & dọn đồ uống tràn',
-    color: '#FFC542',
-  },
-  {
-    title: 'Đoàn khách K-9821 check-in trễ',
-    description: 'Chuyến bay hoãn, dự kiến đến lúc 15:30 (4 phòng)',
-    color: '#0D8BEA',
-  },
-  {
-    title: 'Phòng 305 hết hạn nước minibar',
-    description: 'Kiểm kê ca sáng phát hiện 02 chai nước khoáng đã sử dụng',
-    color: '#D9534F',
-  },
-];
 
 const safeNumber = (value) => {
   const number = Number(value);
@@ -218,9 +199,6 @@ const getDonutBackground = (roomTypes) => {
   return `conic-gradient(${segments.join(', ')})`;
 };
 
-// Static UI - DB không lưu
-const historicalOccupancy = [62, 68, 79, 94, 89, 50, 72];
-
 const getRoomTypeName = (type) =>
   roomTypePresentation[type.roomTypeId]?.name || type.typeName || 'Loại phòng';
 
@@ -311,18 +289,10 @@ function RevenueChart({ data }) {
   );
   const axis = getRevenueAxis(maximumRevenue);
   const gridValues = Array.from({ length: 5 }, (_, index) => (axis.maximum * index) / 4);
-  const linePoints = chartData
-    .map((item, index) => {
-      const x = chart.left + groupGap * index + groupGap / 2;
-      const occupancy = Math.min(100, Math.max(0, safeNumber(item.occupancy)));
-      const y = chart.bottom - (occupancy / 100) * chartHeight;
-      return `${x},${y}`;
-    })
-    .join(' ');
 
   return (
     <svg
-      aria-label="Biểu đồ doanh thu và công suất buồng trong 7 ngày qua"
+      aria-label="Biểu đồ doanh thu trong 7 ngày qua"
       className="h-full w-full"
       role="img"
       viewBox="0 0 600 230"
@@ -392,38 +362,16 @@ function RevenueChart({ data }) {
           </g>
         );
       })}
-      <polyline
-        points={linePoints}
-        fill="none"
-        stroke="#075A9C"
-        strokeWidth="2"
-      />
-      {chartData.map((item, index) => {
-        const cx = chart.left + groupGap * index + groupGap / 2;
-        const occupancy = Math.min(100, Math.max(0, safeNumber(item.occupancy)));
-        const cy = chart.bottom - (occupancy / 100) * chartHeight;
-        return (
-          <circle
-            key={item.date || item.label}
-            cx={cx}
-            cy={cy}
-            r="3"
-            fill="#FFFFFF"
-            stroke="#075A9C"
-            strokeWidth="1.5"
-          />
-        );
-      })}
     </svg>
   );
 }
 
-function ChartLegend({ color, label, line = false }) {
+function ChartLegend({ color, label }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[#475569]">
       <span
         aria-hidden="true"
-        className={line ? 'h-0.5 w-3' : 'h-2.5 w-2.5 rounded-xs'}
+        className="h-2.5 w-2.5 rounded-xs"
         style={{ backgroundColor: color }}
       />
       {label}
@@ -478,10 +426,6 @@ function DashboardPage() {
   const dailyRevenue = Array.isArray(dashboardData?.dailyRevenue)
     ? dashboardData.dailyRevenue
     : [];
-  const chartData = dailyRevenue.map((item, index) => ({
-    ...item,
-    occupancy: historicalOccupancy[index] ?? 0,
-  }));
   const roomTypes = buildRoomTypeData(dashboardData?.roomTypeRevenue);
   const roomMap = Array.isArray(overview.roomMap) ? overview.roomMap : [];
   const floorRooms = groupRoomsByFloor(roomMap);
@@ -523,7 +467,7 @@ function DashboardPage() {
                   <div className="flex flex-col gap-2">
                     <div>
                       <h1 className="text-base font-bold text-[#075A9C] sm:text-lg">
-                        Công suất buồng &amp; Doanh thu 7 ngày qua
+                        Doanh thu 7 ngày qua
                       </h1>
                       <p className="mt-1 text-xs text-[#526575]">
                         Tổng hợp dữ liệu đối soát thực nhận theo ca trực
@@ -532,11 +476,10 @@ function DashboardPage() {
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                       <ChartLegend color="#0D8BEA" label="Doanh thu phòng" />
                       <ChartLegend color="#FFC542" label="Doanh thu dịch vụ" />
-                      <ChartLegend color="#075A9C" label="% Lấp đầy" line />
                     </div>
                   </div>
                   <div className="min-h-57.5 flex-1 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC]/70 p-2 sm:p-3">
-                    <RevenueChart data={chartData} />
+                    <RevenueChart data={dailyRevenue} />
                   </div>
                 </Panel>
 
@@ -594,10 +537,10 @@ function DashboardPage() {
               </section>
 
               <section
-                aria-label="Tình trạng phòng và cảnh báo"
-                className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12"
+                aria-label="Tình trạng phòng"
+                className="min-w-0"
               >
-                <Panel className="flex flex-col gap-4 xl:col-span-7">
+                <Panel className="flex flex-col gap-4">
                   <div>
                     <h2 className="text-base font-bold text-[#075A9C] sm:text-lg">
                       Sơ đồ ma trận phòng trực quan
@@ -647,34 +590,6 @@ function DashboardPage() {
                           })}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </Panel>
-
-                <Panel className="xl:col-span-5">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-[#075A9C] sm:text-lg">
-                      Cảnh báo &amp; Việc cần xử lý ngay
-                    </h2>
-                    {/* Static UI - DB không lưu */}
-                    <span className="shrink-0 rounded-full bg-[#D9534F] px-2.5 py-1 text-[9px] font-bold text-white">
-                      3 YÊU CẦU
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-2.5">
-                    {alerts.map((alert) => (
-                      <article
-                        key={alert.title}
-                        className="rounded-lg border p-2"
-                        style={{ borderColor: alert.color }}
-                      >
-                        <h3 className="text-[11px] font-bold leading-4 text-[#526575] sm:text-xs">
-                          {alert.title}
-                        </h3>
-                        <p className="text-[10px] leading-4 text-[#64748B]">
-                          {alert.description}
-                        </p>
-                      </article>
                     ))}
                   </div>
                 </Panel>

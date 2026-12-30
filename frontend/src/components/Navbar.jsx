@@ -59,9 +59,6 @@ function Navbar({ mobileOpen, onMenuClick }) {
           className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCECF8] bg-[#F8FAFC] text-[#526575]"
         >
           <FiBell aria-hidden="true" className="h-4 w-4" />
-          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#EF4444] text-[10px] font-bold text-white">
-            3
-          </span>
         </button>
         <span className="hidden items-center gap-1.5 rounded-lg bg-[#E8F5FF] px-3 py-1.5 text-xs text-[#0D8BEA] sm:inline-flex">
           <span className="h-2 w-2 rounded-full bg-[#0D8BEA]" />

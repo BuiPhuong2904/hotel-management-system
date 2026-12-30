@@ -15,6 +15,7 @@ import BookingFormDialog from '../components/BookingFormDialog';
 import ToastNotification from '../components/ToastNotification';
 import { getRoomsAPI } from '../services/roomService';
 import bookingService from '../services/bookingService';
+import { getSettingsAPI } from '../services/settingService';
 import {
   formToApiPayload,
   mapBooking,
@@ -443,11 +444,16 @@ function BookingPage() {
     let ok = false;
     if (booking.apiStatus === 'Pending') {
       ok = await run(
-        () =>
-          bookingService.confirmDeposit(
+        async () => {
+          const { settings } = await getSettingsAPI();
+          // Cọc tính trên đơn giá gốc, chưa gồm phụ thu (khớp calcMinDeposit ở backend)
+          const baseTotal =
+            booking.roomRows.reduce((sum, row) => sum + row.price, 0) * booking.duration;
+          await bookingService.confirmDeposit(
             booking.id,
-            Math.ceil(booking.totalAmount * 0.3),
-          ),
+            Math.ceil((baseTotal * Number(settings.onlineDeposit)) / 100),
+          );
+        },
         'Đã xác nhận cọc, đơn được giữ phòng',
       );
     } else if (booking.apiStatus === 'Confirmed') {

@@ -30,7 +30,7 @@ import ChatbotMessage, { ChatbotTypingIndicator } from '../components/ChatbotMes
 
 const policies = [
   'Quy chế lưu trú khách sạn',
-  'Chính sách đặt cọc 30%',
+  'Chính sách đặt cọc',
   'Quy định phụ thu khách & Quốc tịch',
   'Bảo mật thông tin khách hàng',
 ];
@@ -260,7 +260,7 @@ function BookingConfirmPage() {
             {[
               { circle: '✓', title: t('BƯỚC 1 • HOÀN THÀNH'), label: t('Chọn phòng & Ngày nghỉ'), state: 'done' },
               { circle: '✓', title: t('BƯỚC 2 • HOÀN THÀNH'), label: t('Thông tin & Khách lưu trú'), state: 'done' },
-              { circle: '03', title: t('BƯỚC 3 • ĐANG THỰC HIỆN'), label: t('Xác nhận & Đặt cọc 30%'), state: 'active' },
+              { circle: '03', title: t('BƯỚC 3 • ĐANG THỰC HIỆN'), label: t('Xác nhận & Đặt cọc'), state: 'active' },
               { circle: '04', title: t('BƯỚC 4'), label: t('Hoàn tất lưu trú & Nhận phòng'), state: 'todo' },
             ].map((step, index) => (
               <div key={step.title} className={`flex items-center ${index < 3 ? 'flex-1' : 'shrink-0'}`}>
@@ -366,7 +366,7 @@ function BookingConfirmPage() {
                     <button type="button" onClick={() => setPaymentOption('deposit')} className={`relative flex min-h-35 flex-col items-start justify-center rounded-xl p-4.25 text-left ${paymentOption === 'deposit' ? 'border-2 border-[#0D8BEA] bg-[#F7FBFF]' : 'border border-[#DCECF8] bg-white'}`}>
                       <span className="mb-2 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0D8BEA]"><span className="h-2.5 w-2.5 rounded-full bg-[#0D8BEA]" /></span>
                       <span className="absolute right-4 top-4 rounded-full bg-[#E8F5FF] px-2.5 py-1 text-[12px] font-semibold text-[#2E8B57]">{t('Khuyên chọn')}</span>
-                      <span className="text-[14px] font-bold text-[#526575]">{t('Thanh toán cọc tối thiểu 30%')}</span>
+                      <span className="text-[14px] font-bold text-[#526575]">{t('Thanh toán cọc tối thiểu')}</span>
                       <strong className="mt-1 text-[18px] leading-normal text-[#075A9C]">{formatPrice(deposit)}</strong>
                       <span className="mt-1 text-[12px] leading-normal text-[#526575]">{t('Thanh toán {{amount}} còn lại khi làm thủ tục Check-out tại quầy lễ tân.', { amount: formatPrice(remaining) })}</span>
                     </button>
@@ -429,7 +429,7 @@ function BookingConfirmPage() {
                 </div>
                 <div className="mt-4 rounded-xl border border-[#DCECF8] bg-[#F7FBFF] p-4.25">
                   <div className="flex items-center justify-between gap-3 border-b border-[#DCECF8] pb-4">
-                    <span className="text-[14px] font-bold text-[#075A9C]">{paymentOption === 'deposit' ? t('TIỀN CỌC TỐI THIỂU (30%):') : t('THANH TOÁN TOÀN BỘ (100%):')}</span>
+                    <span className="text-[14px] font-bold text-[#075A9C]">{paymentOption === 'deposit' ? t('TIỀN CỌC TỐI THIỂU:') : t('THANH TOÁN TOÀN BỘ (100%):')}</span>
                     <strong className="text-[24px] leading-normal text-[#075A9C]">{formatPrice(paidAmount)}</strong>
                   </div>
                   <div className="mt-2 flex justify-between gap-3 pt-2 text-[14px] leading-normal text-[#1E293B]"><span>{t('Còn lại thanh toán tại quầy:')}</span><strong className="text-[16px] text-[#0D8BEA]">{formatPrice(remainingAtCounter)}</strong></div>

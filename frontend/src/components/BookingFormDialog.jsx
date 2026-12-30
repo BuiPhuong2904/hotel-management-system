@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiPlus } from 'react-icons/fi';
+import { getSettingsAPI } from '../services/settingService';
 
 const sourceOptions = [
   'Trực tiếp (Tại quầy/Hotline)',
@@ -75,7 +76,6 @@ function createInitialForm(booking, room, rooms, bookings) {
       roomRows: [getRoomRow(firstRoom)],
       note: '',
       paymentMethod: paymentOptions[0],
-      depositPercent: 30,
     };
   }
 
@@ -105,7 +105,7 @@ function createInitialForm(booking, room, rooms, bookings) {
         ],
     note: booking.note || '',
     paymentMethod: booking.paymentMethod || paymentOptions[0],
-    depositPercent: booking.depositPercent ?? 30,
+    depositPercent: booking.depositPercent,
   };
 }
 
@@ -142,6 +142,14 @@ function BookingFormDialog({
     createInitialForm(booking, room, rooms, bookings),
   );
   const [formError, setFormError] = useState('');
+  // 30 chỉ dùng khi chưa tải được Cài đặt; backend vẫn kiểm tra mức cọc tối thiểu
+  const [minDepositPercent, setMinDepositPercent] = useState(30);
+  useEffect(() => {
+    getSettingsAPI()
+      .then(({ settings }) => setMinDepositPercent(Number(settings.onlineDeposit)))
+      .catch((error) => console.error('Không tải được tỷ lệ cọc tối thiểu.', error));
+  }, []);
+  const depositPercent = form.depositPercent ?? minDepositPercent;
   const nights = useMemo(() => {
     if (!form.checkIn || !form.checkOut) return 1;
     const start = new Date(`${form.checkIn}T00:00:00`);
@@ -153,7 +161,7 @@ function BookingFormDialog({
     0,
   );
   const total = roomTotal * nights;
-  const deposit = Math.round((total * form.depositPercent) / 100);
+  const deposit = Math.ceil((total * depositPercent) / 100);
   const editingRoomIds = new Set(
     (booking?.roomRows || [])
       .map((row) => row.roomId)
@@ -327,7 +335,7 @@ function BookingFormDialog({
       roomRows: form.roomRows,
       note: form.note.trim(),
       paymentMethod: form.paymentMethod,
-      depositPercent: form.depositPercent,
+      depositPercent,
     });
   };
 
@@ -692,8 +700,10 @@ function BookingFormDialog({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-2 text-xs text-[#526575]">Gợi ý nhanh:</span>
-                {[30, 50, 100].map((percentage) => {
-                  const selected = form.depositPercent === percentage;
+                {[...new Set([minDepositPercent, 50, 100])]
+                  .filter((percentage) => percentage >= minDepositPercent)
+                  .map((percentage) => {
+                  const selected = depositPercent === percentage;
                   return (
                     <button
                       key={percentage}
