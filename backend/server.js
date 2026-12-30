@@ -1,11 +1,14 @@
-const { setupDatabase } = require('./scripts/setupDb');
+const { databaseOptions, isLocal } = require('./config/database');
 const express = require('express');
 const app = express();
 const cors = require('cors');
 const port = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors());
+const localOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const allowedOrigins = process.env.VERCEL ? [] : localOrigins;
+if (process.env.CLIENT_URL) allowedOrigins.push(new URL(process.env.CLIENT_URL).origin);
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Import Routes
@@ -41,15 +44,17 @@ app.use('/api/v1/promotions', require('./routes/promotionRoutes'));
 
 app.use('/api/v1/chatbot', require('./routes/chatbotRoutes'));
 
+// Vercel nạp app trực tiếp. Chỉ tự chuẩn bị dữ liệu khi chạy MySQL local.
+module.exports = app;
 
-
-setupDatabase()
-    .then(() => {
+if (require.main === module && !process.env.VERCEL) {
+    const ready = isLocal(databaseOptions()) ? require('./scripts/setupDb').setupDatabase() : Promise.resolve();
+    ready.then(() => {
         app.listen(port, () => {
             console.log(`Backend Server đang chạy tại http://localhost:${port}`);
         });
-    })
-    .catch((err) => {
+    }).catch((err) => {
         console.error('Không thể chuẩn bị database:', err.message);
-        process.exit(1);
+        process.exitCode = 1;
     });
+}

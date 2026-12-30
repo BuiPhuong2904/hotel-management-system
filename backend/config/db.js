@@ -1,14 +1,15 @@
-const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const mysql = require('mysql2');
+const { databaseOptions } = require('./database');
 
 const pool = mysql.createPool({
-    host: process.env.DB_HOST || 'localhost',
-    port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME || 'Hotel_Management',
-    charset: 'utf8mb4'
+    ...databaseOptions(),
+    // maxIdle < connectionLimit tạo timer định kỳ. Chỉ bật cho function Vercel.
+    ...(process.env.VERCEL && {
+        waitForConnections: true,
+        connectionLimit: 5,
+        maxIdle: 2,
+        idleTimeout: 60000,
+    }),
 });
 
 module.exports = pool.promise();
